@@ -4,6 +4,11 @@ import { fileURLToPath, URL } from 'node:url'
 
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  server: {
+    proxy: {
+      '/api': { target: process.env.VITALIS_API ?? 'http://localhost:8080', changeOrigin: true },
+    },
+  },
   // O build "artefato" é publicado num caminho qualquer: assets com caminho relativo
   base: mode === 'artefato' ? './' : '/',
   resolve: {

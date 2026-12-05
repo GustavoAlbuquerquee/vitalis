@@ -8,7 +8,6 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Conjunto de trabalho em memória; a gravação durável fica no ConsultaRegistroRepository. */
 @Repository
 public class ConsultaRepositoryMemoria implements ConsultaRepository, FonteAgenda {
     private final Map<Long, Consulta> consultas = new ConcurrentHashMap<>();

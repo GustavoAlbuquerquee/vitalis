@@ -1,8 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import {
+  BarChart3,
   BedDouble,
+  CalendarCheck,
   CalendarDays,
+  ClipboardList,
+  Filter,
+  Hospital,
   DoorOpen,
   LayoutGrid,
   Menu,
@@ -41,6 +46,16 @@ function grupos(): { titulo?: string; itens: ItemMenu[] }[] {
       itens: [
         { para: '/consultas', rotulo: 'Agenda', icone: <CalendarDays />, contagem: consultasHoje },
         { para: '/internacoes', rotulo: 'Internações', icone: <BedDouble />, contagem: ativas },
+      ],
+    },
+    {
+      titulo: 'Operação (API)',
+      itens: [
+        { para: '/operacao/agendamentos', rotulo: 'Agendamentos', icone: <CalendarCheck /> },
+        { para: '/operacao/internacoes', rotulo: 'Internações e alta', icone: <Hospital /> },
+        { para: '/operacao/filtros', rotulo: 'Consultas e filtros', icone: <Filter /> },
+        { para: '/operacao/indicadores', rotulo: 'Indicadores', icone: <BarChart3 /> },
+        { para: '/operacao/cadastros', rotulo: 'Cadastros', icone: <ClipboardList /> },
       ],
     },
     {

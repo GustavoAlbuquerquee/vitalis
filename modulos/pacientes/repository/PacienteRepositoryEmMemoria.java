@@ -13,7 +13,6 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Implementação em memória, usada nos testes e como cache da implementação persistente. */
 public class PacienteRepositoryEmMemoria implements PacienteRepository {
 
     private final Map<Long, Paciente> porId = new ConcurrentHashMap<>();

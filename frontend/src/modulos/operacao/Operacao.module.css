@@ -1,0 +1,65 @@
+.grade {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 1024px) {
+  .duas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.pilha {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.filtros {
+  display: grid;
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .filtros { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1280px) {
+  .filtros { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+.mono {
+  font-family: var(--fonte-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.secundario {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.barra {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.barraValor {
+  height: 100%;
+  background: var(--brand);
+}
+
+.linhaBarra {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--fs-sm);
+}

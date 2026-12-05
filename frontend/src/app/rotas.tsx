@@ -17,6 +17,11 @@ import { NovaInternacao } from '@/modulos/internacoes/NovaInternacao'
 import { MapaQuartos } from '@/modulos/quartos/MapaQuartos'
 import { DetalheQuarto } from '@/modulos/quartos/DetalheQuarto'
 import { DesignSystem } from '@/modulos/design-system/DesignSystem'
+import { Agendamentos } from '@/modulos/operacao/Agendamentos'
+import { GestaoInternacoes } from '@/modulos/operacao/GestaoInternacoes'
+import { Filtros } from '@/modulos/operacao/Filtros'
+import { Indicadores } from '@/modulos/operacao/Indicadores'
+import { Cadastros } from '@/modulos/operacao/Cadastros'
 
 /** Uma rota por recurso de docs/api.md, com os mesmos nomes. */
 const rotas: RouteObject[] = [
@@ -45,6 +50,12 @@ const rotas: RouteObject[] = [
 
       { path: 'quartos', element: <MapaQuartos /> },
       { path: 'quartos/:id', element: <DetalheQuarto /> },
+
+      { path: 'operacao/agendamentos', element: <Agendamentos /> },
+      { path: 'operacao/internacoes', element: <GestaoInternacoes /> },
+      { path: 'operacao/filtros', element: <Filtros /> },
+      { path: 'operacao/indicadores', element: <Indicadores /> },
+      { path: 'operacao/cadastros', element: <Cadastros /> },
 
       { path: 'design-system', element: <DesignSystem /> },
       { path: '*', element: <NaoEncontrada /> },
