@@ -1,6 +1,7 @@
 package br.pucminas.vitalis.internacoes.controller;
 
 import br.pucminas.vitalis.internacoes.dto.AltaRequest;
+import br.pucminas.vitalis.internacoes.dto.HistoricoInternacaoResponse;
 import br.pucminas.vitalis.internacoes.dto.InternacaoRequest;
 import br.pucminas.vitalis.internacoes.dto.TransferenciaRequest;
 import br.pucminas.vitalis.internacoes.model.Internacao;
@@ -38,6 +39,11 @@ public class InternacaoController {
         URI location = uriBuilder.path("/internacoes/{id}")
                 .buildAndExpand(internacao.getId()).toUri();
         return ResponseEntity.created(location).body(internacao);
+    }
+
+    @GetMapping("/historico")
+    public List<HistoricoInternacaoResponse> historico(@RequestParam(required = false) Long pacienteId) {
+        return service.historico(pacienteId);
     }
 
     @GetMapping("/{id}")

@@ -40,6 +40,12 @@ public class QuartoController {
         return ResponseEntity.created(location).body(quarto);
     }
 
+    @GetMapping("/disponiveis")
+    public List<Quarto> listarDisponiveis(@RequestParam(required = false) Integer andar,
+                                          @RequestParam(required = false) TipoQuarto tipo) {
+        return service.listarDisponiveis(andar, tipo);
+    }
+
     @GetMapping("/{id}")
     public Quarto buscar(@PathVariable Long id) {
         return service.buscar(id);

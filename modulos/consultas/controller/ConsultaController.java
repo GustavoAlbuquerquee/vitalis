@@ -24,6 +24,11 @@ public class ConsultaController {
                 .path("/{id}").buildAndExpand(resposta.id).toUri()).body(resposta);
     }
 
+    @GetMapping("/emergencias")
+    public List<ConsultaResponse> filaDeEmergencia(@RequestParam(required = false) SituacaoConsulta status) {
+        return service.filaDeEmergencia(status);
+    }
+
     @GetMapping("/{id}") public ConsultaResponse buscar(@PathVariable Long id) { return service.buscar(id); }
 
     @GetMapping
