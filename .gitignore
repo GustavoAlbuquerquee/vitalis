@@ -38,3 +38,6 @@ docs/diagramas/*.png
 docs/diagramas/out/
 dist/
 dist-artefato/
+
+# Banco H2 em arquivo
+data/
