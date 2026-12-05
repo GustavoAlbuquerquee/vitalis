@@ -24,6 +24,11 @@ public class DemoConsultaConfig {
     }
 
     @Bean @Primary public ProfissionalService profissionaisDemo(ProfissionalCadastroService cadastro) {
+        boolean jaCadastrado = cadastro.todos().stream()
+                .anyMatch(profissional -> "DEMO-1".equals(profissional.getRegistroProfissional()));
+        if (jaCadastrado) {
+            return cadastro;
+        }
         ProfissionalRequest request = new ProfissionalRequest();
         request.setTipo(TipoProfissional.ESPECIALISTA);
         request.setNome("Médico demonstração");

@@ -1,5 +1,6 @@
 package br.pucminas.vitalis.profissionais.service;
 
+import br.pucminas.vitalis.comum.repository.Armazem;
 import br.pucminas.vitalis.comum.service.ConflitoDisponibilidadeException;
 import br.pucminas.vitalis.comum.service.DadosInvalidosException;
 import br.pucminas.vitalis.comum.service.RecursoNaoEncontradoException;
@@ -17,6 +18,9 @@ import br.pucminas.vitalis.profissionais.model.ProfissionalSaude;
 import br.pucminas.vitalis.profissionais.model.TipoProfissional;
 import br.pucminas.vitalis.profissionais.dto.DisponibilidadeRequest;
 import br.pucminas.vitalis.profissionais.dto.EncaminhamentoRequest;
+import br.pucminas.vitalis.profissionais.repository.ProfissionalRegistro;
+import br.pucminas.vitalis.profissionais.repository.ProfissionalRegistroRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -36,12 +40,39 @@ public class ProfissionalCadastroService implements ProfissionalService {
     private final Map<Long, List<Encaminhamento>> encaminhamentos = new ConcurrentHashMap<>();
     private final AtomicLong ids = new AtomicLong();
     private final AtomicLong disponibilidadeIds = new AtomicLong();
+    private final Armazem<ProfissionalRegistro> armazem;
+
+    public ProfissionalCadastroService() {
+        this(Armazem.<ProfissionalRegistro>volatil());
+    }
+
+    @Autowired
+    public ProfissionalCadastroService(ProfissionalRegistroRepository armazem) {
+        this((Armazem<ProfissionalRegistro>) armazem);
+    }
+
+    private ProfissionalCadastroService(Armazem<ProfissionalRegistro> armazem) {
+        this.armazem = armazem;
+        for (ProfissionalRegistro registro : armazem.todos()) {
+            ids.accumulateAndGet(registro.getId(), Math::max);
+            ProfissionalSaude profissional = registro.paraModelo();
+            profissionais.put(profissional.getId(), profissional);
+            encaminhamentos.put(profissional.getId(), new ArrayList<>(registro.encaminhamentosDoModelo()));
+            profissional.getDisponibilidades().forEach(janela ->
+                    disponibilidadeIds.accumulateAndGet(janela.getId(), Math::max));
+        }
+    }
 
     public synchronized ProfissionalSaude cadastrar(ProfissionalRequest request) {
         validarRegistroUnico(request.getRegistroProfissional(), null);
         ProfissionalSaude profissional = criar(ids.incrementAndGet(), request);
         profissionais.put(profissional.getId(), profissional);
+        persistir(profissional);
         return profissional;
+    }
+
+    public List<ProfissionalSaude> todos() {
+        return new ArrayList<>(profissionais.values());
     }
 
     public synchronized ProfissionalSaude atualizar(Long id, ProfissionalRequest request) {
@@ -62,6 +93,7 @@ public class ProfissionalCadastroService implements ProfissionalService {
         } else if (atual instanceof Cirurgiao) {
             ((Cirurgiao) atual).setAreaCirurgica(((Cirurgiao) validado).getAreaCirurgica());
         }
+        persistir(atual);
         return atual;
     }
 
@@ -103,6 +135,7 @@ public class ProfissionalCadastroService implements ProfissionalService {
         } catch (IllegalArgumentException exception) {
             throw new ConflitoDisponibilidadeException();
         }
+        persistir(profissional);
         return nova;
     }
 
@@ -120,6 +153,7 @@ public class ProfissionalCadastroService implements ProfissionalService {
             throw new DadosInvalidosException(exception.getMessage(), java.util.Collections.<String>emptyList());
         }
         encaminhamentos.computeIfAbsent(id, chave -> new ArrayList<>()).add(encaminhamento);
+        persistir(profissional);
         return encaminhamento;
     }
 
@@ -158,6 +192,11 @@ public class ProfissionalCadastroService implements ProfissionalService {
         }
         return new Cirurgiao(id, request.getNome(), request.getRegistroProfissional(),
                 request.getTelefone(), request.getEmail(), request.isAtivo(), request.getAreaCirurgica());
+    }
+
+    private void persistir(ProfissionalSaude profissional) {
+        armazem.salvar(ProfissionalRegistro.de(profissional,
+                encaminhamentos.getOrDefault(profissional.getId(), java.util.Collections.<Encaminhamento>emptyList())));
     }
 
     private void validarRegistroUnico(String registro, Long idIgnorado) {

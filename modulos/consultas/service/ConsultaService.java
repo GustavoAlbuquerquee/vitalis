@@ -1,35 +1,68 @@
 package br.pucminas.vitalis.consultas.service;
 
 import br.pucminas.vitalis.comum.model.Campos;
+import br.pucminas.vitalis.comum.repository.Armazem;
 import br.pucminas.vitalis.comum.service.*;
 import br.pucminas.vitalis.consultas.dto.*;
 import br.pucminas.vitalis.consultas.model.*;
+import br.pucminas.vitalis.consultas.repository.ConsultaRegistro;
+import br.pucminas.vitalis.consultas.repository.ConsultaRegistroRepository;
 import br.pucminas.vitalis.consultas.repository.ConsultaRepository;
 import br.pucminas.vitalis.pacientes.model.Paciente;
 import br.pucminas.vitalis.pacientes.service.PacienteAtendimentoService;
 import br.pucminas.vitalis.profissionais.model.ProfissionalSaude;
 import br.pucminas.vitalis.profissionais.service.ProfissionalService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import java.time.*;
 import java.util.*;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 @Service
 public class ConsultaService {
+    public static final Comparator<Consulta> POR_HORARIO =
+            Comparator.comparing(Consulta::getInicio).thenComparing(Consulta::getId);
+    public static final Comparator<Consulta> POR_PRIORIDADE =
+            Comparator.comparingInt(ConsultaService::pesoPrioridade).reversed()
+                    .thenComparing(Consulta::getCriadoEm).thenComparing(Consulta::getId);
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(ConsultaService.class);
+
     private final ConsultaRepository repository;
     private final PacienteAtendimentoService pacientes;
     private final ProfissionalService profissionais;
     private final AgendaService agenda;
     private final Clock clock;
+    private final Armazem<ConsultaRegistro> armazem;
 
     public ConsultaService(ConsultaRepository repository, PacienteAtendimentoService pacientes,
                            ProfissionalService profissionais, AgendaService agenda, Clock clock) {
+        this(repository, pacientes, profissionais, agenda, clock, Armazem.<ConsultaRegistro>volatil());
+    }
+
+    @Autowired
+    public ConsultaService(ConsultaRepository repository, PacienteAtendimentoService pacientes,
+                           ProfissionalService profissionais, AgendaService agenda, Clock clock,
+                           ConsultaRegistroRepository armazem) {
+        this(repository, pacientes, profissionais, agenda, clock, (Armazem<ConsultaRegistro>) armazem);
+    }
+
+    private ConsultaService(ConsultaRepository repository, PacienteAtendimentoService pacientes,
+                            ProfissionalService profissionais, AgendaService agenda, Clock clock,
+                            Armazem<ConsultaRegistro> armazem) {
         this.repository = repository;
         this.pacientes = pacientes;
         this.profissionais = profissionais;
         this.agenda = agenda;
         this.clock = clock;
+        this.armazem = armazem;
+        armazem.todos().stream()
+                .sorted(Comparator.comparing(ConsultaRegistro::getId))
+                .forEach(this::restaurar);
     }
 
     public ConsultaResponse criar(CriarConsultaRequest dados) {
@@ -61,6 +94,7 @@ public class ConsultaService {
             }
             consulta.validarCondicoes();
             repository.adicionar(consulta);
+            persistir(consulta);
             return new ConsultaResponse(consulta);
         }
     }
@@ -69,25 +103,28 @@ public class ConsultaService {
         synchronized (agenda) { return new ConsultaResponse(entidade(id)); }
     }
 
+    public <R> List<R> consultar(Predicate<? super Consulta> criterio, Comparator<? super Consulta> ordem,
+                                 Function<? super Consulta, ? extends R> projecao) {
+        synchronized (agenda) {
+            return Filtros.aplicar(repository.listar(), criterio, ordem, projecao);
+        }
+    }
+
     public List<ConsultaResponse> listar(Long profissionalId, Long pacienteId, LocalDate data,
                                          SituacaoConsulta status, ModalidadeConsulta modalidade) {
-        synchronized (agenda) {
-            Campos.exigir(status != SituacaoConsulta.AGUARDANDO || modalidade == ModalidadeConsulta.EMERGENCIA,
-                    "O filtro AGUARDANDO exige modalidade EMERGENCIA");
-            Comparator<Consulta> ordem = Comparator.comparing(Consulta::getInicio).thenComparing(Consulta::getId);
-            if (modalidade == ModalidadeConsulta.EMERGENCIA) {
-                ordem = Comparator.<Consulta>comparingInt(c -> ((AtendimentoEmergencia) c).getPrioridade().getPeso())
-                        .reversed().thenComparing(Consulta::getCriadoEm).thenComparing(Consulta::getId);
-            }
-            return repository.listar().stream()
-                    .filter(c -> profissionalId == null || c.getProfissional().getId().equals(profissionalId))
-                    .filter(c -> pacienteId == null || c.getPaciente().getId().equals(pacienteId))
-                    .filter(c -> data == null || c.getInicio().toLocalDate().equals(data))
-                    .filter(c -> status == null || SituacaoConsulta.de(c) == status)
-                    .filter(c -> modalidade == null || c.getModalidade() == modalidade)
-                    .sorted(ordem)
-                    .map(ConsultaResponse::new).collect(Collectors.toList());
-        }
+        Campos.exigir(status != SituacaoConsulta.AGUARDANDO || modalidade == ModalidadeConsulta.EMERGENCIA,
+                "O filtro AGUARDANDO exige modalidade EMERGENCIA");
+        Predicate<Consulta> criterio = Filtros.<Consulta, Long>igual(c -> c.getProfissional().getId(), profissionalId)
+                .and(Filtros.<Consulta, Long>igual(c -> c.getPaciente().getId(), pacienteId))
+                .and(Filtros.<Consulta, LocalDate>igual(c -> c.getInicio().toLocalDate(), data))
+                .and(Filtros.<Consulta, SituacaoConsulta>igual(SituacaoConsulta::de, status))
+                .and(Filtros.<Consulta, ModalidadeConsulta>igual(Consulta::getModalidade, modalidade));
+        Comparator<Consulta> ordem = modalidade == ModalidadeConsulta.EMERGENCIA ? POR_PRIORIDADE : POR_HORARIO;
+        return consultar(criterio, ordem, ConsultaResponse::new);
+    }
+
+    public List<ConsultaResponse> filaDeEmergencia(SituacaoConsulta status) {
+        return listar(null, null, null, status, ModalidadeConsulta.EMERGENCIA);
     }
 
     public ConsultaResponse confirmar(Long id) { return alterar(id, Consulta::confirmar); }
@@ -114,11 +151,79 @@ public class ConsultaService {
         synchronized (agenda) {
             Consulta consulta = entidade(id);
             acao.accept(consulta);
+            persistir(consulta);
             return new ConsultaResponse(consulta);
         }
     }
 
     private Consulta entidade(Long id) {
         return repository.buscarPorId(id).orElseThrow(() -> new RecursoNaoEncontradoException("Consulta", id));
+    }
+
+    private void persistir(Consulta consulta) {
+        armazem.salvar(ConsultaRegistro.de(consulta));
+    }
+
+    private static int pesoPrioridade(Consulta consulta) {
+        return consulta instanceof AtendimentoEmergencia
+                ? ((AtendimentoEmergencia) consulta).getPrioridade().getPeso() : 0;
+    }
+
+    private void restaurar(ConsultaRegistro registro) {
+        repository.reservarIdentificador(registro.getId());
+        try {
+            Paciente paciente = pacientes.buscarPorId(registro.getPacienteId());
+            ProfissionalSaude profissional = profissionais.buscarPorId(registro.getProfissionalId());
+            Consulta consulta;
+            if (registro.getModalidade() == ModalidadeConsulta.EMERGENCIA) {
+                AtendimentoEmergencia emergencia = new AtendimentoEmergencia(registro.getId(), paciente, profissional,
+                        registro.getMotivo(), registro.getCriadoEm(), registro.getPrioridade());
+                if (registro.getIniciadoEm() != null) {
+                    emergencia.iniciar(registro.getIniciadoEm());
+                }
+                if (registro.getStatus() == StatusConsulta.CONCLUIDA) {
+                    emergencia.concluir(registro.getObservacoes(), registro.getConcluidoEm());
+                } else if (registro.getStatus() == StatusConsulta.CANCELADA) {
+                    emergencia.cancelar();
+                }
+                consulta = emergencia;
+            } else {
+                consulta = registro.getModalidade() == ModalidadeConsulta.ESPECIALIZADA
+                        ? new ConsultaEspecializada(registro.getId(), paciente, profissional, registro.getInicio(),
+                                registro.getDuracaoMinutos(), registro.getMotivo(), registro.getCriadoEm(), agenda,
+                                registro.getEspecialidade())
+                        : new ConsultaRotina(registro.getId(), paciente, profissional, registro.getInicio(),
+                                registro.getDuracaoMinutos(), registro.getMotivo(), registro.getCriadoEm(), agenda);
+                reproduzirSituacao(consulta, registro.getStatus(), registro.getObservacoes());
+            }
+            repository.adicionar(consulta);
+        } catch (HospitalException | IllegalArgumentException | IllegalStateException exception) {
+            LOGGER.warn("Consulta {} não pôde ser restaurada: {}", registro.getId(), exception.getMessage());
+        }
+    }
+
+    private static void reproduzirSituacao(Consulta consulta, StatusConsulta destino, String observacoes) {
+        switch (destino) {
+            case CONFIRMADA:
+                consulta.confirmar();
+                break;
+            case EM_ATENDIMENTO:
+                consulta.confirmar();
+                consulta.iniciar();
+                break;
+            case CONCLUIDA:
+                consulta.confirmar();
+                consulta.iniciar();
+                consulta.concluir(observacoes);
+                break;
+            case CANCELADA:
+                consulta.cancelar();
+                break;
+            case NAO_COMPARECEU:
+                consulta.registrarNaoComparecimento();
+                break;
+            default:
+                break;
+        }
     }
 }

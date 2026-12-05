@@ -1,7 +1,6 @@
 package br.pucminas.vitalis.pacientes.repository;
 
 import br.pucminas.vitalis.pacientes.model.Paciente;
-import org.springframework.stereotype.Repository;
 
 import java.text.Collator;
 import java.text.Normalizer;
@@ -14,8 +13,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Implementação em memória. Será substituída por JPA na Sprint 3. */
-@Repository
+/** Implementação em memória, usada nos testes e como cache da implementação persistente. */
 public class PacienteRepositoryEmMemoria implements PacienteRepository {
 
     private final Map<Long, Paciente> porId = new ConcurrentHashMap<>();
@@ -26,6 +24,8 @@ public class PacienteRepositoryEmMemoria implements PacienteRepository {
     public Paciente salvar(Paciente paciente) {
         if (paciente.getId() == null) {
             paciente.setId(sequencia.incrementAndGet());
+        } else {
+            sequencia.accumulateAndGet(paciente.getId(), Math::max);
         }
         porId.put(paciente.getId(), paciente);
         return paciente;
