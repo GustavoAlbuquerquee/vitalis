@@ -34,9 +34,10 @@ classDiagram
     HospitalException <|-- RecursoNaoEncontradoException
     HospitalException <|-- RegraDeNegocioException
     HospitalException <|-- DadosInvalidosException
-    RegraDeNegocioException <|-- ConflitoDeHorarioException
+    RegraDeNegocioException <|-- AtendimentoIndisponivelException
+    RegraDeNegocioException <|-- ProfissionalIncompativelException
     RegraDeNegocioException <|-- QuartoIndisponivelException
-    RegraDeNegocioException <|-- CapacidadeExcedidaException
+    RegraDeNegocioException <|-- QuartoSemVagasException
     RegraDeNegocioException <|-- PacienteJaInternadoException
     RegraDeNegocioException <|-- TransicaoInvalidaException
 ```

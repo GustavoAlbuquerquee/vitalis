@@ -410,9 +410,10 @@ Fonte completa em [`diagramas/03-excecoes.mmd`](diagramas/03-excecoes.mmd).
 |---|---|---|---|
 | `RecursoNaoEncontradoException` | 404 | `RECURSO_NAO_ENCONTRADO` | ID inexistente |
 | `DadosInvalidosException` | 400 | `DADOS_INVALIDOS` | Falha de validação de campo |
-| `ConflitoDeHorarioException` | 409 | `CONFLITO_DE_HORARIO` | RN3 — profissional já ocupado no intervalo |
+| `AtendimentoIndisponivelException` | 409 | `ATENDIMENTO_INDISPONIVEL` | RN3, RN13 e RN14: profissional, paciente ou sala cirúrgica ocupados no período |
+| `ProfissionalIncompativelException` | 422 | `PROFISSIONAL_INCOMPATIVEL` | RN11 e RN12: especialidade divergente ou profissional sem habilitação cirúrgica |
 | `QuartoIndisponivelException` | 409 | `QUARTO_INDISPONIVEL` | RN4 — quarto em manutenção ou interditado |
-| `CapacidadeExcedidaException` | 409 | `CAPACIDADE_EXCEDIDA` | RN5 — quarto lotado |
+| `QuartoSemVagasException` | 409 | `QUARTO_SEM_VAGAS` | RN5: quarto sem vagas disponíveis |
 | `PacienteJaInternadoException` | 409 | `PACIENTE_JA_INTERNADO` | Paciente com internação ativa |
 | `TransicaoInvalidaException` | **409** | `TRANSICAO_INVALIDA` | Transição de estado proibida, em qualquer entidade |
 

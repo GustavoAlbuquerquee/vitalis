@@ -18,7 +18,7 @@ Gerenciar os leitos do hospital: identificação, andar, capacidade e situação
 
 | # | Regra | Como |
 |---|---|---|
-| **RN5** | Um quarto nunca ultrapassa sua capacidade máxima | `ocupar()` lança `CapacidadeExcedidaException` se não houver vaga |
+| **RN5** | Um quarto nunca ultrapassa sua capacidade máxima | `ocupar()` lança `QuartoSemVagasException` se não houver vaga |
 | — | O número do quarto é único | Serviço de cadastro |
 | — | A situação é **derivada**, não digitada | `getSituacao()` combina bloqueio administrativo e ocupação atual |
 | — | Quarto em `MANUTENCAO` ou `INTERDITADO` não recebe paciente | `estaDisponivel()` devolve `false` |

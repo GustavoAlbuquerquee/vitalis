@@ -40,7 +40,7 @@ O alvo é o contrato da API. Poucos, cobrindo os fluxos que o hospital usa todo 
 
 1. Cadastrar paciente → agendar consulta → realizar → conferir no histórico
 2. Cadastrar quarto → internar → transferir → dar alta → conferir a situação do quarto
-3. Agendar dois atendimentos no mesmo horário → receber `409` com o código `CONFLITO_DE_HORARIO`
+3. Agendar dois atendimentos no mesmo horário → receber `409` com o código `ATENDIMENTO_INDISPONIVEL`
 
 ## Convenção de nomes
 

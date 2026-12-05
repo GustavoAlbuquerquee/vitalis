@@ -1,6 +1,6 @@
 # ADR 0002 — Escolha do banco de dados
 
-**Status:** proposta — aguardando decisão do time
+**Status:** substituída pela [ADR 0009](0009-persistencia-h2-com-registros.md)
 **Data:** 2026-09-21
 
 ## Contexto

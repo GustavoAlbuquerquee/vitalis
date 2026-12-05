@@ -38,12 +38,13 @@ O custo é uma consulta um pouco mais cara na leitura. A troca compensa: histór
 | — | O histórico é sempre de um paciente específico | Não existe histórico "geral" |
 | — | Todo registro clínico tem autor e momento | Rastreabilidade de quem escreveu o quê |
 
-## Endpoints previstos
+## Endpoints
 
 | Método | Rota | O que faz |
 |---|---|---|
-| `GET` | `/pacientes/{id}/historico` | Histórico completo do paciente |
-| `GET` | `/pacientes/{id}/historico?de=&ate=` | Recorte por período |
+| `GET` | `/pacientes/{id}/historico` | Histórico completo do paciente (implementado na Sprint 3) |
+| `GET` | `/pacientes/{id}/historico?de=&ate=` | Recorte por período (implementado na Sprint 3) |
+| `GET` | `/atendimentos?pacienteId=&profissionalId=&situacao=&modalidade=&de=&ate=` | Filtros combinados sobre todos os atendimentos (implementado na Sprint 3) |
 | `POST` | `/atendimentos/{id}/registros` | Adiciona um registro clínico ao atendimento |
 | `GET` | `/atendimentos/{id}/registros` | Lista os registros de um atendimento |
 

@@ -56,12 +56,12 @@ Dois intervalos se sobrepõem quando cada um começa antes do outro terminar. Um
 
 | Garantia | Onde |
 |---|---|
-| `Atendimento.conflitaCom()` compara profissional, intervalo e situação de agenda | Modelo |
-| `AgendaService` valida consultas e procedimentos antes de gravar ou iniciar | Serviço |
+| `Atendimento.conflitaCom(outro, recurso)` compara o recurso informado por uma `Function`, o intervalo e a situação de agenda | Modelo |
+| `AgendaService` aplica a mesma comparação ao profissional, ao paciente e à sala cirúrgica antes de gravar ou iniciar | Serviço |
 | Verificação de que o horário cai em uma janela de `Disponibilidade` | Serviço |
-| Operações de agenda serializadas em memória | Serviço; persistência/índice pendentes da escolha do banco |
+| Operações de agenda serializadas no serviço e gravadas no H2 | Serviço e banco |
 
-**Exceção:** `ConflitoDeHorarioException` → `409`
+**Exceção:** `AtendimentoIndisponivelException` (código `ATENDIMENTO_INDISPONIVEL`) → `409`
 
 **Cenários de teste:**
 
@@ -102,7 +102,7 @@ Dois intervalos se sobrepõem quando cada um começa antes do outro terminar. Um
 | `Quarto.ocupar()` recusa quando não há vaga disponível | Modelo |
 | `getSituacao()` recalcula a situação a partir de bloqueio e ocupação | Modelo |
 
-**Exceção:** `CapacidadeExcedidaException` → `409`
+**Exceção:** `QuartoSemVagasException` (código `QUARTO_SEM_VAGAS`) → `409`
 
 **Cenário de teste:** quarto com capacidade 2 e duas internações ativas recusa a terceira; após uma alta, aceita.
 
@@ -181,6 +181,82 @@ uma vaga; manutenção ou interdição recusam novas internações.
 
 ---
 
+## Regras da Sprint 3
+
+### RN11: Atendimento especializado respeita a área do profissional
+
+**Dono:** [`consultas`](../modulos/consultas)
+
+`ConsultaEspecializada.validarCompatibilidade()` exige um `Especialista` cuja
+especialidade seja a solicitada. Clínico geral, cirurgião ou especialista de
+outra área recebem `ProfissionalIncompativelException` (`422`,
+`PROFISSIONAL_INCOMPATIVEL`). A compatibilidade é verificada antes da agenda.
+
+**Cenários de teste:** cardiologista atende cardiologia; pediatra e clínico geral
+são recusados em cardiologia e neurologia (`CompatibilidadeProfissionalTest`).
+
+### RN12: Procedimento cirúrgico só com profissional habilitado
+
+**Dono:** [`procedimentos`](../modulos/procedimentos), usando
+`ProfissionalService.buscarCirurgiao`.
+
+Habilitado significa ser da categoria `CIRURGIAO` e estar ativo. Os demais
+casos lançam `ProfissionalIncompativelException` (`422`).
+
+### RN13: Paciente não tem atendimentos simultâneos
+
+**Dono:** [`comum`](../modulos/comum) (`AgendaService`), aplicada por consultas e
+procedimentos.
+
+Consultas agendadas e procedimentos do mesmo paciente não podem se sobrepor,
+mesmo com profissionais diferentes. Emergências e internações não ocupam a
+agenda horária e por isso não entram na comparação.
+
+### RN14: Sala cirúrgica sem dois procedimentos no mesmo período
+
+**Dono:** [`procedimentos`](../modulos/procedimentos)
+
+O procedimento recebe `salaCirurgica` (normalizada em caixa alta) e
+`duracaoMinutos` (padrão 60). `ProcedimentoCirurgico.getLocalReservado()`
+publica a sala e o `AgendaService` recusa sobreposição com outro procedimento
+agendado ou em andamento na mesma sala. Cancelamento libera a sala.
+
+### RN15: Internação, vagas e histórico
+
+**Dono:** [`internacoes`](../modulos/internacoes) e [`quartos`](../modulos/quartos)
+
+- `Quarto.ocupar()` recusa quarto lotado com `QuartoSemVagasException`; a
+  ocupação nunca passa de `capacidadeMaxima`.
+- A alta libera a vaga e o quarto volta a aparecer em `GET /quartos/disponiveis`.
+- Um paciente com internação `ATIVA` não pode ser internado de novo
+  (`PacienteJaInternadoException`).
+- `GET /internacoes/historico?pacienteId=` devolve entrada, saída e quarto de
+  cada internação, inclusive as encerradas.
+
+### Consultas, filtros e indicadores com interfaces funcionais
+
+`comum/service/Filtros` concentra as operações genéricas:
+`igual(Function, valor)` cria um `Predicate` que ignora valor nulo,
+`entre(Function, inicio, fim)` filtra por período, `aplicar(itens, Predicate,
+Comparator, Function)` filtra, ordena e projeta, e `contarPor(itens, Predicate,
+Function)` agrupa com `Collectors.groupingBy`. Os serviços expõem
+`consultar(Predicate, Comparator, Function)` e montam os critérios a partir dos
+parâmetros, sem um método por critério. A fila de emergência usa o `Comparator`
+`ConsultaService.POR_PRIORIDADE`; os quartos disponíveis usam
+`QuartoService.POR_MAIS_VAGAS`.
+
+| Pergunta | Rota | Comportamentos usados |
+|---|---|---|
+| Atendimentos de um paciente | `GET /pacientes/{id}/historico`, `GET /atendimentos?pacienteId=` | `Filtros.igual`, `MAIS_RECENTES_PRIMEIRO` |
+| Consultas por profissional | `GET /consultas?profissionalId=` | `Filtros.igual` |
+| Atendimentos por situação | `GET /atendimentos?situacao=`, `GET /consultas?status=` | `Filtros.igual` |
+| Quartos disponíveis | `GET /quartos/disponiveis` | `Quarto::estaDisponivel`, `POR_MAIS_VAGAS` |
+| Emergência por prioridade | `GET /consultas/emergencias` | `POR_PRIORIDADE` |
+| Consultas realizadas no período | `GET /indicadores/consultas-realizadas` | `IndicadorService.REALIZADA`, `Filtros.entre` |
+| Atendimentos por modalidade | `GET /indicadores/atendimentos-por-modalidade` | `Filtros.contarPor(..., Atendimento::getModalidadeAtendimento)` |
+| Quartos disponíveis e ocupados | `GET /indicadores/ocupacao-quartos` | `Collectors.partitioningBy(Quarto::estaDisponivel)` |
+| Atendimentos por profissional | `GET /indicadores/atendimentos-por-profissional` | `Filtros.contarPor(..., profissional)` |
+
 ## Rastreabilidade
 
 ### Modalidades da Sprint 2 (issue #8)
@@ -232,11 +308,16 @@ a agenda sem excluir o registro.
 |---|---|---|---|
 | RN1 | `pacientes` | — | — |
 | RN2 | `consultas` | `DadosInvalidosException` | 400 |
-| RN3 | `consultas`, `internacoes` | `ConflitoDeHorarioException` | 409 |
+| RN3 | `consultas`, `procedimentos` | `AtendimentoIndisponivelException` | 409 |
 | RN4 | `internacoes` | `QuartoIndisponivelException` | 409 |
-| RN5 | `quartos` | `CapacidadeExcedidaException` | 409 |
+| RN5 | `quartos` | `QuartoSemVagasException` | 409 |
 | RN6 | `historico` | — | — |
 | RN7 | todos | `RegraDeNegocioException` | 409 |
 | RN8 | `profissionais` | `RegistroProfissionalDuplicadoException`, `ConflitoDisponibilidadeException` | 409 |
 | RN9 | `procedimentos` | `TransicaoInvalidaException` | 422 |
-| RN10 | `quartos`, `internacoes` | `QuartoIndisponivelException`, `CapacidadeExcedidaException` | 409 |
+| RN10 | `quartos`, `internacoes` | `QuartoIndisponivelException`, `QuartoSemVagasException` | 409 |
+| RN11 | `consultas` | `ProfissionalIncompativelException` | 422 |
+| RN12 | `procedimentos`, `profissionais` | `ProfissionalIncompativelException` | 422 |
+| RN13 | `consultas`, `procedimentos` | `AtendimentoIndisponivelException` | 409 |
+| RN14 | `procedimentos` | `AtendimentoIndisponivelException` | 409 |
+| RN15 | `internacoes` | `PacienteJaInternadoException` | 409 |

@@ -2,7 +2,29 @@
 
 Como o domínio descrito no [diagrama de classes](diagrama-de-classes.md) vira armazenamento.
 
-> A tecnologia ainda não foi fechada — veja [ADR 0002](decisoes/0002-escolha-do-banco.md). Este documento descreve as duas traduções possíveis para o mesmo modelo.
+> **Implementado na Sprint 3:** banco relacional H2 em arquivo (`./data/vitalis`), mapeado com Spring Data JPA. Veja a seção [Implementação atual](#implementação-atual) e o [ADR 0009](decisoes/0009-persistencia-h2-com-registros.md). As seções seguintes registram as duas traduções avaliadas antes da escolha.
+
+## Implementação atual
+
+Cada tabela é mapeada por uma classe `*Registro` no pacote `repository` do
+módulo dono. O modelo de domínio não recebe anotações JPA.
+
+| Tabela | Registro | Colunas principais | Restrições e índices |
+|---|---|---|---|
+| `paciente` | `PacienteRegistro` | `id`, `nome`, `cpf`, `data_nascimento`, `telefone`, `email`, `ativo`, `endereco_*` | `cpf` único |
+| `profissional` | `ProfissionalRegistro` | `id`, `tipo`, `nome`, `registro_profissional`, `especialidade`, `area_cirurgica`, `ativo` | `registro_profissional` único |
+| `disponibilidade` | coleção de `ProfissionalRegistro` | `profissional_id`, `ordem`, `disponibilidade_id`, `dia_semana`, `hora_inicio`, `hora_fim` | chave (`profissional_id`, `ordem`) |
+| `encaminhamento` | coleção de `ProfissionalRegistro` | `clinico_geral_id`, `ordem`, `paciente_id`, `especialidade`, `motivo` | chave (`clinico_geral_id`, `ordem`) |
+| `quarto` | `QuartoRegistro` | `id`, `numero`, `andar`, `capacidade_maxima`, `tipo`, `bloqueio` | `numero` único |
+| `consulta` | `ConsultaRegistro` | `id`, `modalidade`, `paciente_id`, `profissional_id`, `inicio`, `duracao_minutos`, `especialidade`, `prioridade`, `status`, `observacoes`, `iniciado_em`, `concluido_em` | índices (`profissional_id`, `inicio`) e (`paciente_id`, `inicio`) |
+| `procedimento_cirurgico` | `ProcedimentoRegistro` | `id`, `paciente_id`, `cirurgiao_id`, `sala_cirurgica`, `duracao_minutos`, `data_hora_prevista`, `data_hora_efetiva`, `data_hora_conclusao`, `status` | índices (`sala_cirurgica`, `data_hora_prevista`) e (`cirurgiao_id`, `data_hora_prevista`) |
+| `internacao` | `InternacaoRegistro` | `id`, `paciente_id`, `profissional_id`, `quarto_id`, `data_entrada`, `data_prevista_alta`, `data_efetiva_alta`, `motivo`, `status` | índices (`quarto_id`, `status`) e (`paciente_id`, `status`) |
+
+A ocupação do quarto **não é coluna**: é recalculada ao iniciar a partir das
+internações `ATIVA`, o que impede contador divergente. O histórico de
+internações é a própria tabela `internacao` (entrada, saída e quarto), lida por
+`GET /internacoes/historico`. Os indicadores gerenciais são calculados na
+leitura e não têm tabela.
 
 ## Entidades e chaves
 

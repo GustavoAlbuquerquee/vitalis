@@ -6,7 +6,7 @@
 
 *Um hospital de médio porte trocando papel por software — modelado módulo a módulo.*
 
-[![status](https://img.shields.io/badge/status-em%20modelagem-6E56CF?style=flat-square)](#-roadmap)
+[![status](https://img.shields.io/badge/status-sprint%203%20conclu%C3%ADda-6E56CF?style=flat-square)](#-roadmap)
 [![arquitetura](https://img.shields.io/badge/arquitetura-modular%20em%20camadas-1D9E75?style=flat-square)](#-arquitetura)
 [![disciplina](https://img.shields.io/badge/disciplina-programa%C3%A7%C3%A3o%20modular-378ADD?style=flat-square)](#-sobre-o-projeto)
 [![licença](https://img.shields.io/badge/licen%C3%A7a-MIT-888780?style=flat-square)](LICENSE)
@@ -37,7 +37,28 @@
 
 O projeto é o trabalho prático da disciplina **Programação Modular** do curso de Bacharelado em Engenharia de Software da **PUC Minas**. O foco não é entregar telas bonitas — é entregar um sistema cuja estrutura interna se sustente: módulos com fronteiras claras, responsabilidades que não vazam de uma camada para outra e regras de negócio que moram em um único lugar.
 
-> **Sprint 2 em implementação.** A base compartilhada e a Trilha B (consultas e emergência) já têm modelo, API e testes. Os demais cadastros e a persistência durável ainda precisam ser integrados. Para executar a demonstração, veja [o contrato da API](docs/api.md#executar-sem-os-cadastros-da-trilha-a).
+> **Sprint 3 concluída.** O sistema está integrado de ponta a ponta: o front-end chama a API REST, e a API grava no banco H2 em arquivo. Esta sprint trouxe o controle de disponibilidade (profissional, paciente e sala cirúrgica), a compatibilidade entre especialidade e profissional, o controle de vagas e o histórico de internações, filtros e indicadores gerenciais com interfaces funcionais, três exceções personalizadas e 151 testes JUnit. Veja [como executar](#-como-executar).
+
+---
+
+## ▶️ Como executar
+
+Requisitos: JDK 8 ou superior, Maven 3 e Node.js 18 ou superior.
+
+```bash
+# API (porta 8080). O banco fica em ./data/vitalis e é criado na primeira execução.
+mvn spring-boot:run
+
+# Front-end (porta 5173), em outro terminal. As chamadas a /api vão para a porta 8080.
+cd frontend
+npm install
+npm run dev
+
+# Testes
+mvn test
+```
+
+Na primeira execução, a API cadastra dados de exemplo (pacientes, profissionais e quartos) para a demonstração. Os novos fluxos ficam no grupo "Operação (API)" do menu do front-end, e as rotas estão em [docs/api.md](docs/api.md).
 
 ---
 
@@ -135,6 +156,8 @@ flowchart LR
 | [`internacoes`](modulos/internacoes) | Entrada, transferência e alta de pacientes internados | `pacientes`, `profissionais`, `quartos` |
 | [`quartos`](modulos/quartos) | Leitos, andares, capacidade e situação de ocupação | `comum` |
 | [`historico`](modulos/historico) | Consolidação do histórico médico do paciente | `pacientes`, `consultas`, `internacoes` |
+| [`procedimentos`](modulos/procedimentos) | Procedimentos cirúrgicos, sala reservada e duração | `pacientes`, `profissionais` |
+| [`indicadores`](modulos/indicadores) | Indicadores gerenciais: consultas no período, atendimentos por modalidade e por profissional, ocupação dos quartos | `historico`, `quartos` |
 
 **Sem dependência cíclica.** O grafo acima é acíclico por construção: se um módulo precisa "voltar", a lógica está no módulo errado.
 
@@ -231,6 +254,13 @@ renderizada em [docs/diagramas/diagrama-classes.html](docs/diagramas/diagrama-cl
 | **RN8** | A categoria do profissional define seus dados e responsabilidades | `profissionais` |
 | **RN9** | Um procedimento só pode ser concluído depois de iniciado | `procedimentos` |
 | **RN10** | Ocupação e situação do quarto refletem o estado real | `quartos` · `internacoes` |
+| **RN11** | Atendimento especializado só com profissional da mesma especialidade | `consultas` |
+| **RN12** | Procedimento cirúrgico só com cirurgião ativo | `procedimentos` |
+| **RN13** | Um paciente não pode ter dois atendimentos simultâneos | `comum` (`AgendaService`) |
+| **RN14** | Uma sala cirúrgica não recebe dois procedimentos no mesmo período | `procedimentos` |
+| **RN15** | Internação respeita as vagas, a alta libera o leito e o histórico fica guardado | `internacoes` · `quartos` |
+
+As regras da Sprint 3 lançam exceções personalizadas: `AtendimentoIndisponivelException` (409), `ProfissionalIncompativelException` (422) e `QuartoSemVagasException` (409).
 
 Nenhuma dessas regras é opcional e nenhuma é implementada duas vezes. Detalhamento completo em [docs/regras-de-negocio.md](docs/regras-de-negocio.md).
 
@@ -299,12 +329,12 @@ Cada diretório de módulo tem seu próprio `README.md` com responsabilidade, en
 
 ## 🗺 Roadmap
 
-- [x] **Etapa 1 — Modelagem.** Domínio, diagrama de classes, regras de negócio, estrutura modular
+- [x] **Etapa 1: Modelagem.** Domínio, diagrama de classes, regras de negócio, estrutura modular
 - [x] **Interface.** Design system e todas as telas, navegáveis com dados de exemplo ([frontend](frontend))
-- [ ] **Etapa 2 — Camadas.** Model e Repository implementados, testes unitários do domínio
-- [ ] **Etapa 3 — API REST.** Controllers, DTOs, validação de entrada, tratamento de exceções
-- [ ] **Etapa 4 — Persistência.** Banco escolhido, migrações, testes de integração
-- [ ] **Etapa 5 — Fechamento.** Cobertura de testes, documentação da API, apresentação
+- [x] **Etapa 2: Camadas.** Model e Repository implementados, testes unitários do domínio
+- [x] **Etapa 3: API REST.** Controllers, DTOs, validação de entrada, tratamento de exceções
+- [x] **Etapa 4: Persistência.** Banco H2 em arquivo, testes de persistência ([ADR 0009](docs/decisoes/0009-persistencia-h2-com-registros.md))
+- [x] **Etapa 5: Fechamento (Sprint 3).** Regras de disponibilidade e internação, filtros e indicadores com interfaces funcionais, exceções personalizadas, 151 testes e integração com o front-end
 
 ---
 

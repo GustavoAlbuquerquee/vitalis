@@ -13,6 +13,7 @@ flowchart LR
     INT["internacoes"]
     QUA["quartos"]
     HIS["historico"]
+    IND["indicadores"]
     COM["comum"]
 
     CON --> PAC
@@ -24,6 +25,9 @@ flowchart LR
     HIS --> PAC
     HIS --> CON
     HIS --> INT
+    IND --> HIS
+    IND --> CON
+    IND --> QUA
 
     PAC --> COM
     PRO --> COM
@@ -32,6 +36,7 @@ flowchart LR
     INT --> COM
     QUA --> COM
     HIS --> COM
+    IND --> COM
 ```
 
 | Módulo | Responsabilidade | Pode depender de |
@@ -43,7 +48,8 @@ flowchart LR
 | [`quartos`](quartos) | Leitos, capacidade e ocupação | `comum` |
 | [`consultas`](consultas) | Agendamento e ciclo de vida das consultas | `pacientes`, `profissionais`, `comum` |
 | [`internacoes`](internacoes) | Entrada, transferência e alta | `pacientes`, `profissionais`, `quartos`, `comum` |
-| [`historico`](historico) | Consolidação do histórico médico | `pacientes`, `consultas`, `internacoes`, `comum` |
+| [`historico`](historico) | Consolidação do histórico médico e filtros de atendimentos | `pacientes`, `comum` (lê os atendimentos pela `FonteAgenda`) |
+| [`indicadores`](indicadores) | Indicadores gerenciais calculados com interfaces funcionais | `historico`, `consultas`, `quartos`, `comum` |
 
 ## As quatro regras de fronteira
 

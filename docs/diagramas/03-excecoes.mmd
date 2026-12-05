@@ -1,7 +1,7 @@
 classDiagram
     direction TB
 
-    note "Implementadas na #5: HospitalException, RegraDeNegocio, RecursoNaoEncontrado, DadosInvalidos, ConflitoDeHorario, QuartoIndisponivel, CapacidadeExcedida, PacienteJaInternado e TransicaoInvalida. As demais são previstas pelo modelo e nascem com as trilhas B e C."
+    note "Implementadas na #5: HospitalException, RegraDeNegocio, RecursoNaoEncontrado, DadosInvalidos, AtendimentoIndisponivel, ProfissionalIncompativel, QuartoIndisponivel, QuartoSemVagas, PacienteJaInternado e TransicaoInvalida. As demais são previstas pelo modelo e nascem com as trilhas B e C."
 
     class RuntimeException {
         <<java.lang>>
@@ -27,7 +27,7 @@ classDiagram
         -Map~String, String~ erros
     }
 
-    class ConflitoDeHorarioException {
+    class AtendimentoIndisponivelException {
         -Long profissionalId
         -LocalDateTime horario
     }
@@ -56,7 +56,7 @@ classDiagram
         -String numeroQuarto
     }
 
-    class CapacidadeExcedidaException {
+    class QuartoSemVagasException {
         -String numeroQuarto
         -int capacidadeMaxima
     }
@@ -89,13 +89,13 @@ classDiagram
     HospitalException <|-- RegraDeNegocioException
     HospitalException <|-- DadosInvalidosException
 
-    RegraDeNegocioException <|-- ConflitoDeHorarioException
+    RegraDeNegocioException <|-- AtendimentoIndisponivelException
     RegraDeNegocioException <|-- ProfissionalIndisponivelException
     RegraDeNegocioException <|-- EspecialidadeIncompativelException
     RegraDeNegocioException <|-- CirurgiaoNaoHabilitadoException
     RegraDeNegocioException <|-- TransicaoInvalidaException
     RegraDeNegocioException <|-- QuartoIndisponivelException
-    RegraDeNegocioException <|-- CapacidadeExcedidaException
+    RegraDeNegocioException <|-- QuartoSemVagasException
     RegraDeNegocioException <|-- PacienteJaInternadoException
     RegraDeNegocioException <|-- AltaInvalidaException
     RegraDeNegocioException <|-- RegistroDuplicadoException

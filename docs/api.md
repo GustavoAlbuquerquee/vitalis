@@ -1,9 +1,9 @@
 # API
 
 Contrato REST do Vitalis. Os módulos de pacientes, profissionais, consultas,
-quartos, internações e procedimentos cirúrgicos estão implementados em memória;
-seus cadastros são reiniciados quando a aplicação reinicia. A persistência será
-definida junto da escolha de banco registrada no ADR 0002.
+quartos, internações e procedimentos cirúrgicos gravam no banco H2 em arquivo
+(`./data/vitalis`) e reconstroem o estado ao reiniciar. Veja o
+[ADR 0009](decisoes/0009-persistencia-h2-com-registros.md).
 
 **Base:** `/api/v1`
 
@@ -57,8 +57,9 @@ continua prevista para integração futura).
 
 | Método | Rota | Resposta |
 |---|---|---|
-| POST | /consultas | 201 + Location; 400 formato; 404 cadastro inexistente; 409 condição incompatível |
+| POST | /consultas | 201 + Location; 400 formato; 404 cadastro inexistente; 409 horário ocupado (`ATENDIMENTO_INDISPONIVEL`) ou fora da disponibilidade; 422 especialidade incompatível (`PROFISSIONAL_INCOMPATIVEL`) |
 | GET | /consultas/{id} | 200; 404 |
+| GET | /consultas/emergencias?status= | 200; fila de emergência ordenada pela prioridade |
 | GET | /consultas?profissionalId=&pacienteId=&data=&status=&modalidade= | 200 |
 | PATCH | /consultas/{id}/confirmacao | 200; 409 transição inválida |
 | PATCH | /consultas/{id}/inicio | 200; 409 |
@@ -87,7 +88,10 @@ Exemplo de rotina (especializada acrescenta `especialidade`, compatível com o p
 Modalidades: ROTINA, ESPECIALIZADA, EMERGENCIA. Os seis estados da consulta são
 AGENDADA, CONFIRMADA, EM_ATENDIMENTO, CONCLUIDA, CANCELADA e NAO_COMPARECEU.
 Datas passadas, durações fora de 1–1440 minutos e campos incompatíveis com a
-modalidade retornam 400. Disponibilidade, especialidade e conflito retornam 409.
+modalidade retornam 400. Disponibilidade e conflito de agenda retornam 409;
+especialidade incompatível retorna 422. O conflito vale para o profissional e
+também para o paciente: o mesmo paciente não pode ter dois atendimentos
+sobrepostos, mesmo com profissionais diferentes.
 
 ### Emergências e fila
 
@@ -125,16 +129,16 @@ os dias das 08:00 às 18:00. Use uma data futura no exemplo. Fora desse perfil, 
 profissionais; o erro 503 `CADASTRO_INDISPONIVEL` só é usado se a integração de
 cadastro de profissionais estiver ausente.
 
-O repositório atual é em memória: reiniciar perde os registros. A interface permite
-integrar o banco após a decisão do grupo. Veja [ADR 0007](decisoes/0007-adaptador-temporario-de-consultas.md).
-O frontend da Sprint 1 ainda usa dados locais e requer integração posterior com esta API.
+As consultas ficam gravadas na tabela `consulta` do H2 e são restauradas ao
+reiniciar. As telas do grupo "Operação (API)" do front-end consomem esta API.
 
 ## Internações
 
 | Método | Rota | Resposta |
 |---|---|---|
-| `POST` | `/internacoes` | `201` · `409` quarto indisponível, capacidade excedida ou paciente já internado |
+| `POST` | `/internacoes` | `201` · `409` quarto bloqueado (`QUARTO_INDISPONIVEL`), sem vagas (`QUARTO_SEM_VAGAS`) ou paciente já internado (`PACIENTE_JA_INTERNADO`) |
 | `GET` | `/internacoes/{id}` | `200` · `404` |
+| `GET` | `/internacoes/historico?pacienteId=` | `200` · entrada, saída e quarto de cada internação |
 | `GET` | `/internacoes?status=ATIVA&quartoId=` | `200` paginado |
 | `PATCH` | `/internacoes/{id}/alta` | `200` · `422` data de alta inválida |
 | `PATCH` | `/internacoes/{id}/transferencia` | `200` · `409` |
@@ -145,6 +149,7 @@ O frontend da Sprint 1 ainda usa dados locais e requer integração posterior co
 |---|---|---|
 | `POST` | `/quartos` | `201` · `409` número duplicado |
 | `GET` | `/quartos/{id}` | `200` · `404` |
+| `GET` | `/quartos/disponiveis?tipo=&andar=` | `200` · quartos com vaga, do mais livre para o menos livre |
 | `GET` | `/quartos?situacao=&andar=&tipo=` | `200` paginado |
 | `GET` | `/quartos/{id}/ocupacao` | `200` — ocupação atual e vagas |
 | `PATCH` | `/quartos/{id}/situacao` | `200` · `409` se há paciente e tenta interditar |
@@ -158,7 +163,7 @@ situação calculadas a partir de internações ativas e bloqueios administrativ
 
 | Método | Rota | Resposta |
 |---|---|---|
-| `POST` | `/procedimentos-cirurgicos` | `201` · `400` se o responsável não for cirurgião |
+| `POST` | `/procedimentos-cirurgicos` | `201` · `422` se o responsável não for cirurgião ativo · `409` se cirurgião, paciente ou sala estiverem ocupados no período |
 | `GET` | `/procedimentos-cirurgicos?cirurgiaoId=` | `200` |
 | `GET` | `/procedimentos-cirurgicos/{id}` | `200` · `404` |
 | `GET` | `/profissionais/{id}/procedimentos-cirurgicos` | `200` · procedimentos do cirurgião |
@@ -166,17 +171,58 @@ situação calculadas a partir de internações ativas e bloqueios administrativ
 | `PATCH` | `/procedimentos-cirurgicos/{id}/conclusao` | `200` · recebe `dataHoraConclusao`; `422` se não foi iniciado |
 | `PATCH` | `/procedimentos-cirurgicos/{id}/cancelamento` | `200` · `422` se já concluído/cancelado |
 
+O cadastro exige `salaCirurgica` e aceita `duracaoMinutos` (1 a 1440, padrão
+60). O período reservado vai do início previsto (ou efetivo) até o fim calculado
+pela duração.
+
+```json
+{
+  "pacienteId": 3,
+  "cirurgiaoId": 4,
+  "descricao": "Apendicectomia",
+  "tipoCirurgia": "Eletiva",
+  "salaCirurgica": "SC-01",
+  "duracaoMinutos": 90,
+  "dataHoraPrevista": "2030-01-07T14:00:00"
+}
+```
+
 O procedimento conserva as observações pré e pós-operatórias separadas. A data
 efetiva registra o início e fica nula até que ele ocorra; `dataHoraConclusao`
 registra o término efetivo. O estado só pode seguir
 `AGENDADO → EM_ANDAMENTO → CONCLUIDO`; pode ser cancelado enquanto agendado ou
 em andamento.
 
-## Histórico e registros clínicos
+## Atendimentos, filtros e histórico (Sprint 3)
 
 | Método | Rota | Resposta |
 |---|---|---|
-| `GET` | `/pacientes/{id}/historico?de=&ate=` | `200` · `404` |
+| `GET` | `/atendimentos?pacienteId=&profissionalId=&situacao=&modalidade=&de=&ate=` | `200` · consultas, emergências, cirurgias e internações num formato só |
+| `GET` | `/pacientes/{id}/historico?de=&ate=` | `200` · `404` · atendimentos do paciente, do mais recente ao mais antigo |
+
+`modalidade` aceita `ROTINA`, `ESPECIALIZADA`, `EMERGENCIA`, `CIRURGIA` e
+`INTERNACAO`. `situacao` aceita o status de cada tipo (`AGENDADA`, `CONCLUIDA`,
+`AGENDADO`, `EM_ANDAMENTO`, `ATIVA`, `ALTA_CONCEDIDA`...). Filtros vazios não
+restringem. Cada item traz `id`, `modalidade`, `situacao`, paciente,
+profissional, `inicio`, `fim` (nulo em internação ativa) e `localReservado`.
+
+## Indicadores gerenciais (Sprint 3)
+
+Todos aceitam `inicio` e `fim` opcionais (ISO-8601); `fim` antes de `inicio`
+retorna 400.
+
+| Método | Rota | Resposta |
+|---|---|---|
+| `GET` | `/indicadores?inicio=&fim=` | `200` · painel com os quatro indicadores |
+| `GET` | `/indicadores/consultas-realizadas?inicio=&fim=` | `200` · `{ inicio, fim, quantidade }` de consultas concluídas |
+| `GET` | `/indicadores/atendimentos-por-modalidade?inicio=&fim=` | `200` · `{ "ROTINA": 2, "CIRURGIA": 1, ... }` |
+| `GET` | `/indicadores/ocupacao-quartos` | `200` · `total`, `disponiveis`, `ocupados`, `bloqueados`, `leitosLivres`, `leitosOcupados`, `porSituacao` |
+| `GET` | `/indicadores/atendimentos-por-profissional?inicio=&fim=` | `200` · lista `{ profissionalId, profissionalNome, quantidade }` em ordem decrescente |
+
+## Registros clínicos (previstos)
+
+| Método | Rota | Resposta |
+|---|---|---|
 | `POST` | `/atendimentos/{id}/registros` | `201` · `404` |
 | `GET` | `/atendimentos/{id}/registros` | `200` |
 
@@ -188,10 +234,10 @@ Toda falha devolve o mesmo corpo, montado por `GlobalExceptionHandler`:
 {
   "timestamp": "2026-03-10T14:22:05",
   "status": 409,
-  "codigo": "CAPACIDADE_EXCEDIDA",
-  "mensagem": "O quarto 302 já atingiu a capacidade máxima de 2 pacientes",
+  "codigo": "QUARTO_SEM_VAGAS",
+  "mensagem": "O quarto 302 não possui vagas: a capacidade máxima de 2 pacientes já foi atingida",
   "caminho": "/api/v1/internacoes",
-  "detalhes": []
+  "detalhes": ["Consulte GET /quartos/disponiveis para escolher um quarto com vaga"]
 }
 ```
 
@@ -199,6 +245,17 @@ Toda falha devolve o mesmo corpo, montado por `GlobalExceptionHandler`:
 |---|---|
 | `400` | Campo obrigatório ausente, formato inválido |
 | `404` | Recurso não encontrado |
-| `409` | Violação de regra de negócio (RN2–RN5, RN7) |
-| `422` | Reservado para contratos futuros; transição inválida de consulta usa 409 |
+| `409` | Violação de regra de negócio: `ATENDIMENTO_INDISPONIVEL`, `QUARTO_SEM_VAGAS`, `QUARTO_INDISPONIVEL`, `PACIENTE_JA_INTERNADO`, `TRANSICAO_INVALIDA` |
+| `422` | `PROFISSIONAL_INCOMPATIVEL` (especialidade divergente ou profissional sem habilitação cirúrgica) e `ALTA_INVALIDA` |
+
+### Exceções personalizadas da Sprint 3
+
+| Exceção | HTTP | Código | Quando |
+|---|---|---|---|
+| `AtendimentoIndisponivelException` | 409 | `ATENDIMENTO_INDISPONIVEL` | Profissional, paciente ou sala cirúrgica já ocupados no período |
+| `ProfissionalIncompativelException` | 422 | `PROFISSIONAL_INCOMPATIVEL` | Especialidade diferente da área do profissional; procedimento sem cirurgião ativo |
+| `QuartoSemVagasException` | 409 | `QUARTO_SEM_VAGAS` | Internação em quarto que atingiu a capacidade máxima |
+
+As três têm tratamento próprio no `GlobalExceptionHandler`, que acrescenta em
+`detalhes` uma orientação de como resolver.
 | `500` | Falha não prevista — nunca deve vazar detalhe interno |
