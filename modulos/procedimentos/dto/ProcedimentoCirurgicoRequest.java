@@ -1,5 +1,7 @@
 package br.pucminas.vitalis.procedimentos.dto;
 
+import javax.validation.constraints.Max;
+import javax.validation.constraints.Min;
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.NotNull;
 import javax.validation.constraints.Positive;
@@ -20,6 +22,27 @@ public class ProcedimentoCirurgicoRequest {
     private String observacoesPreOperatorias;
     @NotNull
     private LocalDateTime dataHoraPrevista;
+    @NotBlank
+    private String salaCirurgica;
+    @Min(1)
+    @Max(1440)
+    private Integer duracaoMinutos;
+
+    public String getSalaCirurgica() {
+        return salaCirurgica;
+    }
+
+    public void setSalaCirurgica(String salaCirurgica) {
+        this.salaCirurgica = salaCirurgica;
+    }
+
+    public Integer getDuracaoMinutos() {
+        return duracaoMinutos;
+    }
+
+    public void setDuracaoMinutos(Integer duracaoMinutos) {
+        this.duracaoMinutos = duracaoMinutos;
+    }
 
     public Long getPacienteId() {
         return pacienteId;

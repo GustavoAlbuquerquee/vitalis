@@ -1,6 +1,6 @@
 package br.pucminas.vitalis.internacoes;
 
-import br.pucminas.vitalis.comum.service.CapacidadeExcedidaException;
+import br.pucminas.vitalis.comum.service.QuartoSemVagasException;
 import br.pucminas.vitalis.comum.service.AltaInvalidaException;
 import br.pucminas.vitalis.comum.service.PacienteJaInternadoException;
 import br.pucminas.vitalis.comum.service.QuartoIndisponivelException;
@@ -36,7 +36,7 @@ class InternacaoServiceTest {
         Internacao primeira = service.internar(internacao(1L, quarto.getId()));
         service.internar(internacao(2L, quarto.getId()));
         assertEquals(SituacaoQuarto.OCUPADO, quarto.getSituacao());
-        assertThrows(CapacidadeExcedidaException.class,
+        assertThrows(QuartoSemVagasException.class,
                 () -> service.internar(internacao(3L, quarto.getId())));
         assertEquals(2, quarto.getOcupacaoAtual());
         assertEquals(2, service.listar(StatusInternacao.ATIVA, quarto.getId(), null).size());

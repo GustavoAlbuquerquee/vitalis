@@ -1,6 +1,6 @@
 package br.pucminas.vitalis.quartos.model;
 
-import br.pucminas.vitalis.comum.service.CapacidadeExcedidaException;
+import br.pucminas.vitalis.comum.service.QuartoSemVagasException;
 import br.pucminas.vitalis.comum.service.QuartoIndisponivelException;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
@@ -87,7 +87,7 @@ public class Quarto {
             if (bloqueio != null) {
                 throw new QuartoIndisponivelException(numero);
             }
-            throw new CapacidadeExcedidaException(numero, capacidadeMaxima);
+            throw new QuartoSemVagasException(numero, capacidadeMaxima);
         }
         if (!internacoesAtivas.add(internacaoId)) {
             throw new IllegalArgumentException("A internação já ocupa este quarto");

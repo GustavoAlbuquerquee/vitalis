@@ -51,6 +51,12 @@ public class Internacao extends Atendimento<Paciente, ProfissionalSaude> {
     @Override
     public boolean ocupaAgenda() { return false; }
 
+    @Override
+    public String getModalidadeAtendimento() { return "INTERNACAO"; }
+
+    @Override
+    public String getSituacaoAtendimento() { return status.name(); }
+
     public void registrarAlta(LocalDateTime dataEfetivaAlta) {
         if (status != StatusInternacao.ATIVA) {
             throw new TransicaoInvalidaException("Somente uma internação ativa pode receber alta");

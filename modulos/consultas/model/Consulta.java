@@ -52,4 +52,7 @@ public abstract class Consulta extends Atendimento<Paciente, ProfissionalSaude> 
         return status != StatusConsulta.CANCELADA && status != StatusConsulta.NAO_COMPARECEU;
     }
     public abstract ModalidadeConsulta getModalidade();
+
+    @Override public String getModalidadeAtendimento() { return getModalidade().name(); }
+    @Override public String getSituacaoAtendimento() { return SituacaoConsulta.de(this).name(); }
 }

@@ -25,6 +25,8 @@ class AtendimentoTest {
             public LocalDateTime getInicio() { return LocalDateTime.of(2030, 1, 1, inicio, 0); }
             public LocalDateTime getFim() { return LocalDateTime.of(2030, 1, 1, fim, 0); }
             public void validarCondicoes() { }
+            public String getModalidadeAtendimento() { return "TESTE"; }
+            public String getSituacaoAtendimento() { return "ATIVO"; }
         };
     }
 }

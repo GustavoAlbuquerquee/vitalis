@@ -2,7 +2,7 @@ package br.pucminas.vitalis.consultas.controller;
 
 import br.pucminas.vitalis.consultas.dto.CriarConsultaRequest;
 import br.pucminas.vitalis.consultas.service.ConsultaService;
-import br.pucminas.vitalis.comum.service.ConflitoDeHorarioException;
+import br.pucminas.vitalis.comum.service.AtendimentoIndisponivelException;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
@@ -70,7 +70,7 @@ class ConsultaApiTest {
     @Test void cancelarPreservaRegistroELiberaHorario() throws Exception {
         ObjectNode dados = rotina("2030-01-08");
         long id = criar(dados);
-        postar(dados).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("CONFLITO_DE_HORARIO"));
+        postar(dados).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("ATENDIMENTO_INDISPONIVEL"));
         mvc.perform(delete("/consultas/{id}", id)).andExpect(status().isNoContent());
         mvc.perform(get("/consultas/{id}", id)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELADA"));
@@ -79,11 +79,11 @@ class ConsultaApiTest {
         criar(dados);
     }
 
-    @Test void especializadaRetorna409ParaAreaIncompativel() throws Exception {
+    @Test void especializadaRetorna422ParaAreaIncompativel() throws Exception {
         ObjectNode dados = rotina("2030-01-09").put("modalidade", "ESPECIALIZADA")
                 .put("especialidade", "NEUROLOGIA");
-        postar(dados).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.codigo").value("ESPECIALIDADE_INCOMPATIVEL"));
+        postar(dados).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.codigo").value("PROFISSIONAL_INCOMPATIVEL"));
         dados.put("especialidade", "CARDIOLOGIA");
         criar(dados);
         postar(rotina("2030-01-09")).andExpect(status().isConflict());
@@ -123,7 +123,7 @@ class ConsultaApiTest {
             pronto.countDown();
             if (!iniciar.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Tempo excedido");
             try { service.criar(dados); return true; }
-            catch (ConflitoDeHorarioException esperado) { return false; }
+            catch (AtendimentoIndisponivelException esperado) { return false; }
         };
         try {
             Future<Boolean> a = executor.submit(criar);

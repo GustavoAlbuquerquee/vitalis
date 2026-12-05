@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.stream.Collectors;
 
 @Repository
 public class ProcedimentoRepositoryMemoria implements FonteAgenda {
@@ -20,10 +19,13 @@ public class ProcedimentoRepositoryMemoria implements FonteAgenda {
 
     public Long proximoId() { return sequencia.incrementAndGet(); }
 
+    public void reservarIdentificador(Long id) { sequencia.accumulateAndGet(id, Math::max); }
+
     public void adicionar(ProcedimentoCirurgico procedimento) {
         if (procedimentos.putIfAbsent(procedimento.getId(), procedimento) != null) {
             throw new IllegalStateException("Identificador de procedimento já utilizado");
         }
+        sequencia.accumulateAndGet(procedimento.getId(), Math::max);
     }
 
     public Optional<ProcedimentoCirurgico> buscarPorId(Long id) {
@@ -35,9 +37,7 @@ public class ProcedimentoRepositoryMemoria implements FonteAgenda {
     }
 
     @Override
-    public List<Atendimento<?, ?>> buscarAtendimentos(Long profissionalId) {
-        return procedimentos.values().stream()
-                .filter(p -> p.getProfissional().getId().equals(profissionalId))
-                .collect(Collectors.toList());
+    public List<Atendimento<?, ?>> listarAtendimentos() {
+        return new ArrayList<>(procedimentos.values());
     }
 }

@@ -1,6 +1,6 @@
 package br.pucminas.vitalis.profissionais.service;
 
-import br.pucminas.vitalis.comum.service.DadosInvalidosException;
+import br.pucminas.vitalis.comum.service.ProfissionalIncompativelException;
 import br.pucminas.vitalis.profissionais.model.Cirurgiao;
 import br.pucminas.vitalis.profissionais.model.ProfissionalSaude;
 
@@ -12,8 +12,14 @@ public interface ProfissionalService {
     default Cirurgiao buscarCirurgiao(Long id) {
         ProfissionalSaude profissional = buscarPorId(id);
         if (!(profissional instanceof Cirurgiao)) {
-            throw new DadosInvalidosException("O profissional responsável deve ser um cirurgião",
-                    java.util.Collections.singletonList("profissionalId: tipo incompatível"));
+            throw new ProfissionalIncompativelException(
+                    "O profissional " + profissional.getNome() + " não é cirurgião e não está habilitado "
+                            + "a realizar procedimentos cirúrgicos");
+        }
+        if (!profissional.isAtivo()) {
+            throw new ProfissionalIncompativelException(
+                    "O cirurgião " + profissional.getNome() + " está inativo e não está habilitado "
+                            + "a realizar procedimentos cirúrgicos");
         }
         return (Cirurgiao) profissional;
     }

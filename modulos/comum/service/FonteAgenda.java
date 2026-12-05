@@ -5,5 +5,5 @@ import java.util.List;
 
 /** Cada módulo fornece seus atendimentos sem expor seu repositório aos demais. */
 public interface FonteAgenda {
-    List<Atendimento<?, ?>> buscarAtendimentos(Long profissionalId);
+    List<Atendimento<?, ?>> listarAtendimentos();
 }

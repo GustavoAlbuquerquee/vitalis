@@ -1,9 +1,9 @@
 package br.pucminas.vitalis.procedimentos;
 
 import br.pucminas.vitalis.comum.service.TransicaoInvalidaException;
-import br.pucminas.vitalis.comum.service.DadosInvalidosException;
+import br.pucminas.vitalis.comum.service.ProfissionalIncompativelException;
 import br.pucminas.vitalis.comum.service.AgendaService;
-import br.pucminas.vitalis.comum.service.ConflitoDeHorarioException;
+import br.pucminas.vitalis.comum.service.AtendimentoIndisponivelException;
 import br.pucminas.vitalis.pacientes.model.Paciente;
 import br.pucminas.vitalis.pacientes.service.PacienteAtendimentoService;
 import br.pucminas.vitalis.profissionais.model.Cirurgiao;
@@ -82,7 +82,7 @@ class ProcedimentoCirurgicoTest {
         procedimento.setTipoCirurgia("Eletiva");
         procedimento.setDataHoraPrevista(LocalDateTime.now().plusDays(1));
 
-        assertThrows(DadosInvalidosException.class, () -> service.cadastrar(procedimento));
+        assertThrows(ProfissionalIncompativelException.class, () -> service.cadastrar(procedimento));
     }
 
     @Test
@@ -129,10 +129,10 @@ class ProcedimentoCirurgicoTest {
 
         ProcedimentoCirurgico primeiro = service.cadastrar(procedimentoRequest(1L, cirurgiaoId, inicio));
         ProcedimentoCirurgico segundo = service.cadastrar(procedimentoRequest(2L, cirurgiaoId, inicio.plusHours(1)));
-        assertThrows(ConflitoDeHorarioException.class,
+        assertThrows(AtendimentoIndisponivelException.class,
                 () -> service.cadastrar(procedimentoRequest(3L, cirurgiaoId, inicio.plusMinutes(30))));
 
-        assertThrows(ConflitoDeHorarioException.class,
+        assertThrows(AtendimentoIndisponivelException.class,
                 () -> service.iniciar(segundo.getId(), inicio.plusMinutes(30)));
         assertEquals(StatusProcedimento.AGENDADO, segundo.getStatus());
         assertNull(segundo.getDataHoraEfetiva());

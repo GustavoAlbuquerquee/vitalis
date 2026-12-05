@@ -1,8 +1,11 @@
 package br.pucminas.vitalis.comum.controller;
 
 import br.pucminas.vitalis.comum.dto.ErroResponse;
+import br.pucminas.vitalis.comum.service.AtendimentoIndisponivelException;
 import br.pucminas.vitalis.comum.service.DadosInvalidosException;
 import br.pucminas.vitalis.comum.service.HospitalException;
+import br.pucminas.vitalis.comum.service.ProfissionalIncompativelException;
+import br.pucminas.vitalis.comum.service.QuartoSemVagasException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -34,6 +37,27 @@ public class GlobalExceptionHandler {
             HospitalException exception, HttpServletRequest request) {
         return resposta(exception.getStatus(), exception.getCodigo(), exception.getMessage(),
                 request, exception.getDetalhes());
+    }
+
+    @ExceptionHandler(AtendimentoIndisponivelException.class)
+    public ResponseEntity<ErroResponse> tratarAtendimentoIndisponivel(
+            AtendimentoIndisponivelException exception, HttpServletRequest request) {
+        return resposta(HttpStatus.CONFLICT, exception.getCodigo(), exception.getMessage(), request,
+                Collections.singletonList("Escolha outro horário ou outro recurso para o atendimento"));
+    }
+
+    @ExceptionHandler(ProfissionalIncompativelException.class)
+    public ResponseEntity<ErroResponse> tratarProfissionalIncompativel(
+            ProfissionalIncompativelException exception, HttpServletRequest request) {
+        return resposta(HttpStatus.UNPROCESSABLE_ENTITY, exception.getCodigo(), exception.getMessage(), request,
+                Collections.singletonList("Selecione um profissional habilitado para este atendimento"));
+    }
+
+    @ExceptionHandler(QuartoSemVagasException.class)
+    public ResponseEntity<ErroResponse> tratarQuartoSemVagas(
+            QuartoSemVagasException exception, HttpServletRequest request) {
+        return resposta(HttpStatus.CONFLICT, exception.getCodigo(), exception.getMessage(), request,
+                Collections.singletonList("Consulte GET /quartos/disponiveis para escolher um quarto com vaga"));
     }
 
     @ExceptionHandler(BindException.class)

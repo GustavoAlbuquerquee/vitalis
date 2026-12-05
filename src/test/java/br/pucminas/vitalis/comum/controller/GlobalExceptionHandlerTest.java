@@ -1,6 +1,6 @@
 package br.pucminas.vitalis.comum.controller;
 
-import br.pucminas.vitalis.comum.service.CapacidadeExcedidaException;
+import br.pucminas.vitalis.comum.service.QuartoSemVagasException;
 import br.pucminas.vitalis.comum.service.DadosInvalidosException;
 import br.pucminas.vitalis.comum.service.RecursoNaoEncontradoException;
 import br.pucminas.vitalis.comum.service.TransicaoInvalidaException;
@@ -65,7 +65,7 @@ public class GlobalExceptionHandlerTest {
     public void deveTraduzirRegraDeNegocioPara409() throws Exception {
         mockMvc.perform(get("/teste/409"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.codigo").value("CAPACIDADE_EXCEDIDA"));
+                .andExpect(jsonPath("$.codigo").value("QUARTO_SEM_VAGAS"));
     }
 
     @Test
@@ -104,7 +104,7 @@ public class GlobalExceptionHandlerTest {
 
         @GetMapping("/teste/409")
         public void capacidadeExcedida() {
-            throw new CapacidadeExcedidaException("302", 2);
+            throw new QuartoSemVagasException("302", 2);
         }
 
         @GetMapping("/teste/transicao")

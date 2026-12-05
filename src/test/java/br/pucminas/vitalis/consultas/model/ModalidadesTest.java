@@ -17,7 +17,7 @@ class ModalidadesTest {
             Especialidade.CARDIOLOGIA, Collections.singletonList(new Disponibilidade(
                     DayOfWeek.MONDAY, LocalTime.of(8, 0), LocalTime.of(18, 0))));
     private final List<Atendimento<?, ?>> ocupados = new ArrayList<>();
-    private final AgendaService agenda = new AgendaService(Collections.singletonList(id -> ocupados));
+    private final AgendaService agenda = new AgendaService(Collections.singletonList(() -> ocupados));
 
     private ConsultaRotina rotina(LocalDateTime hora) {
         return new ConsultaRotina(1L, paciente, medico, hora, 30, "Avaliação", inicio, agenda);
@@ -33,11 +33,11 @@ class ModalidadesTest {
         ConsultaEspecializada consulta = new ConsultaEspecializada(2L, paciente, medico,
                 inicio, 30, "Revisão", inicio, agenda, Especialidade.CARDIOLOGIA);
         assertDoesNotThrow(consulta::validarCondicoes);
-        assertThrows(CondicaoAtendimentoException.class, () -> new ConsultaEspecializada(
+        assertThrows(ProfissionalIncompativelException.class, () -> new ConsultaEspecializada(
                 2L, paciente, medico, inicio, 30, "Revisão", inicio, agenda,
                 Especialidade.NEUROLOGIA).validarCondicoes());
         ocupados.add(rotina(inicio));
-        assertThrows(ConflitoDeHorarioException.class, consulta::validarCondicoes);
+        assertThrows(AtendimentoIndisponivelException.class, consulta::validarCondicoes);
     }
 
     @Test void conflitoCruzaModalidadesEPermiteIntervalosAdjacentes() {
@@ -46,9 +46,11 @@ class ModalidadesTest {
             public LocalDateTime getInicio() { return inicio; }
             public LocalDateTime getFim() { return inicio.plusHours(1); }
             public void validarCondicoes() { }
+            public String getModalidadeAtendimento() { return "CIRURGIA"; }
+            public String getSituacaoAtendimento() { return "AGENDADO"; }
         };
         ocupados.add(cirurgia);
-        assertThrows(ConflitoDeHorarioException.class, () -> rotina(inicio).validarCondicoes());
+        assertThrows(AtendimentoIndisponivelException.class, () -> rotina(inicio).validarCondicoes());
         assertDoesNotThrow(() -> rotina(inicio.plusHours(1)).validarCondicoes());
     }
 

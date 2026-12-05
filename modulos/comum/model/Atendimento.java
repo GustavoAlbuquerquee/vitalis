@@ -2,6 +2,7 @@ package br.pucminas.vitalis.comum.model;
 
 import java.time.LocalDateTime;
 import java.util.Objects;
+import java.util.function.Function;
 
 /** Os parâmetros preservam os tipos concretos sem criar dependências entre módulos. */
 public abstract class Atendimento<P extends Pessoa, R extends Pessoa> {
@@ -25,16 +26,28 @@ public abstract class Atendimento<P extends Pessoa, R extends Pessoa> {
     public abstract LocalDateTime getInicio();
     public abstract LocalDateTime getFim();
     public abstract void validarCondicoes();
+    public abstract String getModalidadeAtendimento();
+    public abstract String getSituacaoAtendimento();
 
     public final boolean conflitaCom(Atendimento<?, ?> outro) {
+        return conflitaCom(outro, atendimento -> atendimento.profissional.getId());
+    }
+
+    public final boolean conflitaCom(Atendimento<?, ?> outro, Function<Atendimento<?, ?>, ?> recurso) {
         Campos.exigir(outro != null, "Atendimento para comparação é obrigatório");
-        return ocupaAgenda() && outro.ocupaAgenda()
-                && Objects.equals(profissional.getId(), outro.profissional.getId())
-                && getInicio().isBefore(outro.getFim())
-                && outro.getInicio().isBefore(getFim());
+        Campos.exigir(recurso != null, "Recurso para comparação é obrigatório");
+        Object meuRecurso = recurso.apply(this);
+        return meuRecurso != null && ocupaAgenda() && outro.ocupaAgenda()
+                && Objects.equals(meuRecurso, recurso.apply(outro))
+                && sobrepoe(outro);
+    }
+
+    public final boolean sobrepoe(Atendimento<?, ?> outro) {
+        return getInicio().isBefore(outro.getFim()) && outro.getInicio().isBefore(getFim());
     }
 
     public boolean ocupaAgenda() { return true; }
+    public String getLocalReservado() { return null; }
     public Long getId() { return id; }
     public P getPaciente() { return paciente; }
     public R getProfissional() { return profissional; }

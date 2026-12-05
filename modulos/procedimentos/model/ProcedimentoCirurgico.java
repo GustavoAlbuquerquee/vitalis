@@ -9,6 +9,8 @@ import java.time.LocalDateTime;
 
 public class ProcedimentoCirurgico extends Atendimento<Paciente, Cirurgiao> {
 
+    public static final int DURACAO_PADRAO_MINUTOS = 60;
+
     private final String descricao;
     private final String tipoCirurgia;
     private final String observacoesPreOperatorias;
@@ -17,16 +19,30 @@ public class ProcedimentoCirurgico extends Atendimento<Paciente, Cirurgiao> {
     private LocalDateTime dataHoraEfetiva;
     private LocalDateTime dataHoraConclusao;
     private StatusProcedimento status;
+    private final String salaCirurgica;
+    private final int duracaoMinutos;
 
     public ProcedimentoCirurgico(Long id, Paciente paciente, Cirurgiao cirurgiao,
                                  String descricao, String tipoCirurgia,
                                  String observacoesPreOperatorias,
                                  LocalDateTime dataHoraPrevista) {
+        this(id, paciente, cirurgiao, descricao, tipoCirurgia, observacoesPreOperatorias,
+                dataHoraPrevista, null, DURACAO_PADRAO_MINUTOS);
+    }
+
+    public ProcedimentoCirurgico(Long id, Paciente paciente, Cirurgiao cirurgiao,
+                                 String descricao, String tipoCirurgia,
+                                 String observacoesPreOperatorias,
+                                 LocalDateTime dataHoraPrevista, String salaCirurgica,
+                                 int duracaoMinutos) {
         super(id, paciente, cirurgiao, LocalDateTime.now());
         this.descricao = descricao;
         this.tipoCirurgia = tipoCirurgia;
         this.observacoesPreOperatorias = observacoesPreOperatorias;
         this.dataHoraPrevista = dataHoraPrevista;
+        this.salaCirurgica = salaCirurgica == null || salaCirurgica.trim().isEmpty()
+                ? null : salaCirurgica.trim().toUpperCase(java.util.Locale.ROOT);
+        this.duracaoMinutos = duracaoMinutos;
         this.status = StatusProcedimento.AGENDADO;
         validarCondicoes();
     }
@@ -38,6 +54,9 @@ public class ProcedimentoCirurgico extends Atendimento<Paciente, Cirurgiao> {
                 || tipoCirurgia.trim().isEmpty() || dataHoraPrevista == null) {
             throw new IllegalArgumentException("Paciente, cirurgião, descrição, tipo e data prevista são obrigatórios");
         }
+        if (duracaoMinutos < 1 || duracaoMinutos > 1440) {
+            throw new IllegalArgumentException("A duração do procedimento deve estar entre 1 e 1440 minutos");
+        }
     }
 
     @Override
@@ -46,12 +65,21 @@ public class ProcedimentoCirurgico extends Atendimento<Paciente, Cirurgiao> {
     }
 
     @Override
-    public LocalDateTime getFim() { return getInicio().plusHours(1); }
+    public LocalDateTime getFim() { return getInicio().plusMinutes(duracaoMinutos); }
 
     @Override
     public boolean ocupaAgenda() {
         return status == StatusProcedimento.AGENDADO || status == StatusProcedimento.EM_ANDAMENTO;
     }
+
+    @Override
+    public String getLocalReservado() { return salaCirurgica; }
+
+    @Override
+    public String getModalidadeAtendimento() { return "CIRURGIA"; }
+
+    @Override
+    public String getSituacaoAtendimento() { return status.name(); }
 
     public void iniciar(LocalDateTime dataHoraInicio) {
         validarInicio(dataHoraInicio);
@@ -62,7 +90,7 @@ public class ProcedimentoCirurgico extends Atendimento<Paciente, Cirurgiao> {
     public ProcedimentoCirurgico prepararInicio(LocalDateTime dataHoraInicio) {
         validarInicio(dataHoraInicio);
         ProcedimentoCirurgico candidato = new ProcedimentoCirurgico(getId(), getPaciente(), getProfissional(),
-                descricao, tipoCirurgia, observacoesPreOperatorias, dataHoraPrevista);
+                descricao, tipoCirurgia, observacoesPreOperatorias, dataHoraPrevista, salaCirurgica, duracaoMinutos);
         candidato.dataHoraEfetiva = dataHoraInicio;
         candidato.status = StatusProcedimento.EM_ANDAMENTO;
         return candidato;
@@ -105,5 +133,7 @@ public class ProcedimentoCirurgico extends Atendimento<Paciente, Cirurgiao> {
     public LocalDateTime getDataHoraEfetiva() { return dataHoraEfetiva; }
     public LocalDateTime getDataHoraConclusao() { return dataHoraConclusao; }
     public Cirurgiao getCirurgiao() { return getProfissional(); }
+    public String getSalaCirurgica() { return salaCirurgica; }
+    public int getDuracaoMinutos() { return duracaoMinutos; }
     public StatusProcedimento getStatus() { return status; }
 }
