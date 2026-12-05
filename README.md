@@ -4,7 +4,7 @@
 
 ### Sistema de Informação Hospitalar
 
-*Um hospital de médio porte trocando papel por software — modelado módulo a módulo.*
+*Um hospital de médio porte trocando papel por software, modelado módulo a módulo.*
 
 [![status](https://img.shields.io/badge/status-sprint%203%20conclu%C3%ADda-6E56CF?style=flat-square)](#-roadmap)
 [![arquitetura](https://img.shields.io/badge/arquitetura-modular%20em%20camadas-1D9E75?style=flat-square)](#-arquitetura)
@@ -35,7 +35,7 @@
 
 **Vitalis** é o sistema de informação de um hospital de médio porte: cadastro de pacientes e profissionais, agendamento de consultas, controle de internações e ocupação de quartos, e o histórico médico que amarra tudo isso.
 
-O projeto é o trabalho prático da disciplina **Programação Modular** do curso de Bacharelado em Engenharia de Software da **PUC Minas**. O foco não é entregar telas bonitas — é entregar um sistema cuja estrutura interna se sustente: módulos com fronteiras claras, responsabilidades que não vazam de uma camada para outra e regras de negócio que moram em um único lugar.
+O projeto é o trabalho prático da disciplina **Programação Modular** do curso de Bacharelado em Engenharia de Software da **PUC Minas**. O foco não é entregar telas bonitas: é entregar um sistema cuja estrutura interna se sustente: módulos com fronteiras claras, responsabilidades que não vazam de uma camada para outra e regras de negócio que moram em um único lugar.
 
 > **Sprint 3 concluída.** O sistema está integrado de ponta a ponta: o front-end chama a API REST, e a API grava no banco H2 em arquivo. Esta sprint trouxe o controle de disponibilidade (profissional, paciente e sala cirúrgica), a compatibilidade entre especialidade e profissional, o controle de vagas e o histórico de internações, filtros e indicadores gerenciais com interfaces funcionais, três exceções personalizadas e 151 testes JUnit. Veja [como executar](#-como-executar).
 
@@ -73,7 +73,7 @@ Um hospital de médio porte mantém seus registros no papel. O resultado é prev
 | Ocupação de quartos no quadro branco | Paciente internado em quarto que já estava cheio |
 | Nenhum dado consolidado | A administração decide no achismo |
 
-O Vitalis ataca cada um desses pontos com uma regra de negócio explícita e verificável — não com um campo de texto livre.
+O Vitalis ataca cada um desses pontos com uma regra de negócio explícita e verificável, não com um campo de texto livre.
 
 ---
 
@@ -112,7 +112,7 @@ flowchart TB
 | **Repository** | Busca e grava dados | Decidir se a operação é permitida |
 | **Model** | Guarda estado e comportamento do domínio | Conhecer framework ou banco |
 
-Essa separação é o que permite trocar o banco de dados sem reescrever uma linha de regra de negócio — e testar as regras sem subir servidor nenhum.
+Essa separação é o que permite trocar o banco de dados sem reescrever uma linha de regra de negócio, e testar as regras sem subir servidor nenhum.
 
 ---
 
@@ -149,7 +149,7 @@ flowchart LR
 
 | Módulo | Responsabilidade | Depende de |
 |---|---|---|
-| [`comum`](modulos/comum) | Exceções, respostas de erro, validações e tipos compartilhados | — |
+| [`comum`](modulos/comum) | Exceções, respostas de erro, validações e tipos compartilhados | nenhum |
 | [`pacientes`](modulos/pacientes) | Cadastro de pacientes, endereço, dados de contato | `comum` |
 | [`profissionais`](modulos/profissionais) | Cadastro de profissionais, especialidades e janelas de disponibilidade | `comum` |
 | [`consultas`](modulos/consultas) | Agendamento, reagendamento, realização e cancelamento de consultas | `pacientes`, `profissionais` |
@@ -293,9 +293,9 @@ vitalis/
 │   ├── glossario.md
 │   ├── diagrama-de-classes.md
 │   ├── diagramas/            # fontes Mermaid, PlantUML e a versão renderizada
-│   └── decisoes/             # ADRs — por que cada escolha foi feita
+│   └── decisoes/             # ADRs: por que cada escolha foi feita
 │
-├── frontend/                 # interface web — React + TypeScript + CSS Modules
+├── frontend/                 # interface web: React + TypeScript + CSS Modules
 │   └── src/modulos/          # uma pasta por módulo, espelhando modulos/
 │
 ├── testes/
@@ -343,8 +343,8 @@ Cada diretório de módulo tem seu próprio `README.md` com responsabilidade, en
 O fluxo do time está em [CONTRIBUTING.md](CONTRIBUTING.md). O resumo:
 
 1. Abra uma issue descrevendo o que vai fazer
-2. Crie um branch a partir de `main` — `feat/agendamento-de-consulta`
-3. Commits no padrão [Conventional Commits](https://www.conventionalcommits.org/pt-br/) — `feat(consultas): valida conflito de horário`
+2. Crie um branch a partir de `main`, por exemplo `feat/agendamento-de-consulta`
+3. Commits no padrão [Conventional Commits](https://www.conventionalcommits.org/pt-br/), por exemplo `feat(consultas): valida conflito de horário`
 4. Abra o pull request usando o template e marque alguém para revisar
 5. Merge só depois de uma aprovação
 
@@ -356,9 +356,9 @@ O fluxo do time está em [CONTRIBUTING.md](CONTRIBUTING.md). O resumo:
 
 | Integrante | GitHub |
 |---|---|
-| Gustavo Albuquerque | [@GustavoAlbuquerquee](https://github.com/GustavoAlbuquerquee) |
-
-> Time, adicionem seus nomes aqui no primeiro PR de vocês.
+| Gustavo Albuquerque Lourenço Mattos de Castro | [@GustavoAlbuquerquee](https://github.com/GustavoAlbuquerquee) |
+| Armando Schoenstatt Rodrigues e Moreira | [@Armando-Schoenstatt](https://github.com/Armando-Schoenstatt) |
+| Enzo Fernandes Alcantara | [@enzofernandesnz](https://github.com/enzofernandesnz) |
 
 ---
 
