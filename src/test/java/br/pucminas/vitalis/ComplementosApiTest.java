@@ -185,6 +185,33 @@ class ComplementosApiTest {
     }
 
     @Test
+    void pacienteComInternacaoAtivaNaoPodeSerDesativado() throws Exception {
+        long paciente = paciente("Paciente Internado", "08301661305");
+        long clinico = profissional("CLINICO_GERAL", "CMP-CG-5", null);
+        long quarto = criar("/quartos", quarto("CMP-204", 1, "APARTAMENTO"));
+        long internacao = criar("/internacoes", internacao(paciente, clinico, quarto));
+
+        mvc.perform(delete("/pacientes/{id}", paciente))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.codigo").value("PACIENTE_COM_INTERNACAO_ATIVA"))
+                .andExpect(jsonPath("$.mensagem", containsString("Paciente Internado")))
+                .andExpect(jsonPath("$.caminho").value("/pacientes/" + paciente))
+                .andExpect(jsonPath("$.detalhes[0]", containsString("alta")));
+        mvc.perform(get("/pacientes/{id}", paciente)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.ativo").value(true));
+
+        mvc.perform(patch("/internacoes/{id}/alta", internacao).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"dataEfetivaAlta\":\"2030-01-03T10:00:00\"}")).andExpect(status().isOk());
+        mvc.perform(delete("/pacientes/{id}", paciente)).andExpect(status().isNoContent());
+        mvc.perform(get("/pacientes").param("ativo", "false").param("cpf", "08301661305"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conteudo[0].id").value(paciente))
+                .andExpect(jsonPath("$.conteudo[0].ativo").value(false));
+        mvc.perform(delete("/pacientes/{id}", 999999)).andExpect(status().isNotFound());
+    }
+
+    @Test
     void deleteDeProfissionalDesativaSemApagar() throws Exception {
         long profissional = profissional("ESPECIALISTA", "CMP-ESP-1", "ORTOPEDIA");
 

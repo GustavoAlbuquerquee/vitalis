@@ -1,6 +1,7 @@
 package br.pucminas.vitalis.comum.controller;
 
 import br.pucminas.vitalis.comum.service.AtendimentoIndisponivelException;
+import br.pucminas.vitalis.comum.service.PacienteComInternacaoAtivaException;
 import br.pucminas.vitalis.comum.service.QuartoSemVagasException;
 import br.pucminas.vitalis.comum.service.DadosInvalidosException;
 import br.pucminas.vitalis.comum.service.RecursoNaoEncontradoException;
@@ -87,6 +88,17 @@ public class GlobalExceptionHandlerTest {
     }
 
     @Test
+    public void deveTraduzirPacienteComInternacaoAtivaPara409ComOrientacao() throws Exception {
+        mockMvc.perform(get("/teste/paciente-internado"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.codigo").value("PACIENTE_COM_INTERNACAO_ATIVA"))
+                .andExpect(jsonPath("$.mensagem", containsString("Maria Silva")))
+                .andExpect(jsonPath("$.caminho").value("/teste/paciente-internado"))
+                .andExpect(jsonPath("$.detalhes[0]", containsString("alta ou o cancelamento")));
+    }
+
+    @Test
     public void deveTraduzirTransicaoInvalidaPara409() throws Exception {
         mockMvc.perform(get("/teste/transicao"))
                 .andExpect(status().isConflict())
@@ -133,6 +145,11 @@ public class GlobalExceptionHandlerTest {
         @GetMapping("/teste/atendimento-sem-detalhe")
         public void atendimentoSemDetalhe() {
             throw new AtendimentoIndisponivelException("Horário ocupado");
+        }
+
+        @GetMapping("/teste/paciente-internado")
+        public void pacienteInternado() {
+            throw new PacienteComInternacaoAtivaException("Maria Silva");
         }
 
         @GetMapping("/teste/transicao")

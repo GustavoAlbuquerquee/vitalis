@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -54,6 +55,25 @@ class CancelamentoInternacaoTest {
 
         assertEquals(StatusInternacao.ATIVA, nova.getStatus());
         assertEquals(1, quarto.getOcupacaoAtual());
+    }
+
+    @Test
+    void pacienteSoContaComoInternadoEnquantoHaInternacaoAtiva() {
+        Quarto primeiro = cenario.quarto("203", 1);
+        Quarto segundo = cenario.quarto("204", 1);
+        Long ana = cenario.paciente("Ana");
+        Long bruno = cenario.paciente("Bruno");
+        assertFalse(cenario.internacoes.possuiInternacaoAtiva(ana));
+
+        Internacao internacao = cenario.internar(ana, clinica, primeiro.getId(), LocalDateTime.now().minusDays(1));
+        assertTrue(cenario.internacoes.possuiInternacaoAtiva(ana));
+        assertFalse(cenario.internacoes.possuiInternacaoAtiva(bruno));
+
+        Internacao transferida = cenario.internacoes.transferir(internacao.getId(), segundo.getId());
+        assertTrue(cenario.internacoes.possuiInternacaoAtiva(ana), "a transferência mantém o paciente internado");
+
+        cenario.internacoes.cancelar(transferida.getId());
+        assertFalse(cenario.internacoes.possuiInternacaoAtiva(ana));
     }
 
     @Test

@@ -1,6 +1,7 @@
 package br.pucminas.vitalis.pacientes.service;
 
 import br.pucminas.vitalis.comum.model.UF;
+import br.pucminas.vitalis.comum.service.PacienteComInternacaoAtivaException;
 import br.pucminas.vitalis.comum.service.RecursoNaoEncontradoException;
 import br.pucminas.vitalis.comum.service.RegistroDuplicadoException;
 import br.pucminas.vitalis.pacientes.dto.EnderecoDTO;
@@ -144,6 +145,24 @@ class PacienteServiceTest {
 
         assertEquals(0, service.listar(null, null, false, 0, 20).getTotalDeItens());
         assertEquals(2, service.listar(null, null, 0, 20).getTotalDeItens());
+    }
+
+    @Test
+    @DisplayName("deve recusar a desativacao de paciente com internacao ativa")
+    void deveRecusarADesativacaoDePacienteComInternacaoAtiva() {
+        PacienteRepositoryEmMemoria repositorio = new PacienteRepositoryEmMemoria();
+        PacienteService comInternacoes = new PacienteService(repositorio, pacienteId -> pacienteId == 1L);
+        PacienteResponse internada = comInternacoes.criar(pedido("Maria Silva", "529.982.247-25"));
+        PacienteResponse ambulatorial = comInternacoes.criar(pedido("Joao Souza", "168.995.350-09"));
+
+        PacienteComInternacaoAtivaException erro = assertThrows(PacienteComInternacaoAtivaException.class,
+                () -> comInternacoes.desativar(internada.getId()));
+
+        assertEquals("PACIENTE_COM_INTERNACAO_ATIVA", erro.getCodigo());
+        assertTrue(erro.getMessage().contains("Maria Silva"));
+        assertTrue(comInternacoes.buscarPorId(internada.getId()).isAtivo(), "o cadastro continua ativo");
+        comInternacoes.desativar(ambulatorial.getId());
+        assertFalse(comInternacoes.buscarPorId(ambulatorial.getId()).isAtivo());
     }
 
     @Test
