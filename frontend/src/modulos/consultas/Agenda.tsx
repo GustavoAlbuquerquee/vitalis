@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Columns3, List } from 'lucide-react'
+import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, Columns3, List, Play, Siren, UserCheck } from 'lucide-react'
 import {
   Avatar,
   Botao,
@@ -17,14 +17,19 @@ import {
   Tabela,
   Td,
   Th,
+  useAviso,
 } from '@/ds'
 import { Horario, Pessoa, SeloConsulta, nomeEspecialidade } from '@/componentes/dominio'
 import { especialidadeDoProfissional } from '@/dominio/profissionais'
-import { buscarPaciente, buscarProfissional, listarConsultas, listarProfissionais } from '@/api'
+import { EstadoDaCarga } from '@/componentes/ErroApi'
+import { api } from '@/api/vitalis'
+import { comoErroApi } from '@/api/http'
+import { useCarregar } from '@/api/useCarregar'
+import { consultaEmAberto, transicoesPermitidas } from '@/dominio/regras'
 import { hhmm, hoje, indiceDiaSemana, minutos, somarDias } from '@/lib/datas'
 import { diaDaSemana, formatarDataLonga, plural, relativo } from '@/lib/formato'
 import { diasSemana, especialidades, statusConsulta } from '@/lib/rotulos'
-import type { Consulta, Especialidade, StatusConsulta } from '@/tipos/dominio'
+import type { Consulta, Especialidade, ProfissionalSaude, StatusConsulta } from '@/tipos/dominio'
 import { cn } from '@/lib/cn'
 import s from './Agenda.module.css'
 
@@ -47,21 +52,34 @@ export function Agenda() {
   }
   const irPara = (d: string) => atualizar({ data: d === hoje() ? null : d })
 
-  const consultas = listarConsultas({ data }).filter((c) => {
-    const profissional = buscarProfissional(c.profissionalId)
+  const cadastros = useCarregar(() => Promise.all([api.profissionais(), api.pacientes()]), [])
+  const doDia = useCarregar(() => api.consultas({ data }), [data])
+  const [profissionais, pacientes] = cadastros.dados ?? [[], []]
+  const nomes: Nomes = {
+    paciente: (id) => pacientes.find((p) => p.id === id)?.nome ?? `Paciente ${id}`,
+    profissional: (id) => profissionais.find((p) => p.id === id),
+  }
+
+  const consultas = (doDia.dados ?? []).filter((c) => {
+    const profissional = nomes.profissional(c.profissionalId)
     return !especialidade || (profissional && especialidadeDoProfissional(profissional) === especialidade)
   })
-  const agendadas = consultas.filter((c) => c.status === 'AGENDADA').length
+  const agendadas = consultas.filter((c) => consultaEmAberto(c.status)).length
 
   return (
     <Pagina larga>
       <CabecalhoPagina
         titulo="Agenda"
-        descricao={`${plural(consultas.length, 'consulta')} em ${formatarDataLonga(data)} · ${agendadas} a realizar`}
+        descricao={`${plural(consultas.length, 'atendimento')} em ${formatarDataLonga(data)} · ${agendadas} em aberto`}
         acoes={
-          <BotaoLink to={`/consultas/nova${data !== hoje() ? `?data=${data}` : ''}`} variante="primario" icone={<CalendarPlus />}>
-            Agendar consulta
-          </BotaoLink>
+          <>
+            <BotaoLink to="/consultas/nova?modalidade=EMERGENCIA" icone={<Siren />}>
+              Registrar emergência
+            </BotaoLink>
+            <BotaoLink to={`/consultas/nova${data !== hoje() ? `?data=${data}` : ''}`} variante="primario" icone={<CalendarPlus />}>
+              Agendar consulta
+            </BotaoLink>
+          </>
         }
       />
 
@@ -114,14 +132,31 @@ export function Agenda() {
         </div>
       </div>
 
-      {visao === 'dia' ? <GradeDoDia data={data} consultas={consultas} especialidade={especialidade} /> : <ListaDoDia consultas={consultas} />}
+      {!cadastros.dados || !doDia.dados ? (
+        <EstadoDaCarga erro={cadastros.erro ?? doDia.erro} carregando />
+      ) : visao === 'dia' ? (
+        <GradeDoDia data={data} consultas={consultas} especialidade={especialidade} profissionais={profissionais} nomes={nomes} />
+      ) : (
+        <ListaDoDia consultas={consultas} nomes={nomes} aoAlterar={doDia.recarregar} />
+      )}
     </Pagina>
   )
 }
 
-/* ───────────────────────── Grade: profissionais × horários ───────────────────────── */
+interface Nomes {
+  paciente: (id: number) => string
+  profissional: (id: number) => ProfissionalSaude | undefined
+}
 
-function GradeDoDia({ data, consultas, especialidade }: { data: string; consultas: Consulta[]; especialidade: Especialidade | '' }) {
+interface GradeProps {
+  data: string
+  consultas: Consulta[]
+  especialidade: Especialidade | ''
+  profissionais: ProfissionalSaude[]
+  nomes: Nomes
+}
+
+function GradeDoDia({ data, consultas, especialidade, profissionais, nomes }: GradeProps) {
   const navegar = useNavigate()
   const rolagem = useRef<HTMLDivElement>(null)
   const dia = diasSemana[indiceDiaSemana(data)].valor
@@ -135,15 +170,14 @@ function GradeDoDia({ data, consultas, especialidade }: { data: string; consulta
 
   const colunas = useMemo(
     () =>
-      listarProfissionais().filter(
+      profissionais.filter(
         (p) =>
           (!especialidade || especialidadeDoProfissional(p) === especialidade) &&
-          (p.disponibilidades.some((j) => j.diaSemana === dia) || consultas.some((c) => c.profissionalId === p.id)),
+          ((p.ativo && p.disponibilidades.some((j) => j.diaSemana === dia)) || consultas.some((c) => c.profissionalId === p.id)),
       ),
-    [dia, consultas, especialidade],
+    [dia, consultas, especialidade, profissionais],
   )
 
-  // Abre a grade perto da hora atual
   useEffect(() => {
     if (ehHoje && rolagem.current) rolagem.current.scrollTop = Math.max(0, (agora - INICIO - 60) * PX_POR_MIN)
   }, [data])
@@ -163,7 +197,6 @@ function GradeDoDia({ data, consultas, especialidade }: { data: string; consulta
     <Cartao className={s.recorte}>
       <div ref={rolagem} className={s.rolagem}>
         <div className={s.grade} style={{ gridTemplateColumns: `64px repeat(${colunas.length}, minmax(176px, 1fr))` }}>
-          {/* Cabeçalho fixo */}
           <div className={s.canto} />
           {colunas.map((p) => {
             const doDia = consultas.filter((c) => c.profissionalId === p.id && c.status !== 'CANCELADA')
@@ -184,7 +217,6 @@ function GradeDoDia({ data, consultas, especialidade }: { data: string; consulta
             )
           })}
 
-          {/* Régua de horas */}
           <div className={s.regua} style={{ height: altura }}>
             {horas.map((h) => (
               <span key={h} className={s.hora} style={{ top: (h - INICIO) * PX_POR_MIN }}>
@@ -201,7 +233,6 @@ function GradeDoDia({ data, consultas, especialidade }: { data: string; consulta
             )}
           </div>
 
-          {/* Colunas */}
           {colunas.map((p) => {
             const janelas = p.disponibilidades.filter((j) => j.diaSemana === dia)
             return (
@@ -210,7 +241,6 @@ function GradeDoDia({ data, consultas, especialidade }: { data: string; consulta
                 className={s.coluna}
                 style={{ height: altura }}
               >
-                {/* Janelas de disponibilidade: o que não é janela fica hachurado */}
                 {janelas.map((j) => {
                   const ini = minutos(j.horaInicio)
                   const fim = minutos(j.horaFim)
@@ -228,7 +258,6 @@ function GradeDoDia({ data, consultas, especialidade }: { data: string; consulta
                     />
                   )
                 })}
-                {/* Linhas de hora */}
                 {horas.slice(1).map((h) => (
                   <div key={h} className={s.linhaHora} style={{ top: (h - INICIO) * PX_POR_MIN }} />
                 ))}
@@ -236,7 +265,7 @@ function GradeDoDia({ data, consultas, especialidade }: { data: string; consulta
                 {consultas
                   .filter((c) => c.profissionalId === p.id)
                   .map((c) => (
-                    <BlocoConsulta key={c.id} c={c} />
+                    <BlocoConsulta key={c.id} c={c} paciente={nomes.paciente(c.pacienteId)} />
                   ))}
               </div>
             )
@@ -249,21 +278,20 @@ function GradeDoDia({ data, consultas, especialidade }: { data: string; consulta
   )
 }
 
-function BlocoConsulta({ c }: { c: Consulta }) {
-  const paciente = buscarPaciente(c.pacienteId)!
+function BlocoConsulta({ c, paciente }: { c: Consulta; paciente: string }) {
   const ini = minutos(c.horario)
-  const altura = c.duracaoMinutos * PX_POR_MIN - 3
+  const altura = (c.duracaoMinutos ?? 30) * PX_POR_MIN - 3
   const curto = altura < 34
   return (
     <Link
       to={`/consultas/${c.id}`}
-      title={`${c.horario} · ${paciente.nome} — ${c.motivo} (${statusConsulta[c.status].rotulo})`}
+      title={`${c.horario} · ${paciente}: ${c.motivo} (${statusConsulta[c.status].rotulo})`}
       data-tom={statusConsulta[c.status].tom}
-      className={cn(s.bloco, curto && s.blocoCurto, c.status === 'CANCELADA' && s.blocoCancelado)}
+      className={cn(s.bloco, curto && s.blocoCurto, (c.status === 'CANCELADA' || c.status === 'NAO_COMPARECEU') && s.blocoCancelado)}
       style={{ top: (ini - INICIO) * PX_POR_MIN + 1, height: altura }}
     >
       <span className={s.blocoHorario}>{c.horario}</span>
-      <p className={s.blocoPaciente}>{paciente.nome}</p>
+      <p className={s.blocoPaciente}>{paciente}</p>
       {!curto && altura > 48 && <p className={s.blocoMotivo}>{c.motivo}</p>}
     </Link>
   )
@@ -287,9 +315,38 @@ function Legenda() {
   )
 }
 
-/* ───────────────────────── Lista ───────────────────────── */
+const proximoPasso = {
+  confirmar: { rotulo: 'Confirmar', icone: <UserCheck />, executar: api.confirmarConsulta, aviso: 'Presença confirmada' },
+  iniciar: { rotulo: 'Iniciar', icone: <Play />, executar: api.iniciarConsulta, aviso: 'Atendimento iniciado' },
+  concluir: { rotulo: 'Concluir', icone: <ClipboardCheck />, executar: (id: number) => api.concluirConsulta(id, ''), aviso: 'Consulta concluída' },
+}
 
-function ListaDoDia({ consultas }: { consultas: Consulta[] }) {
+function AcaoRapida({ c, aoAlterar }: { c: Consulta; aoAlterar: () => void }) {
+  const avisar = useAviso()
+  const [enviando, setEnviando] = useState(false)
+  const passo = transicoesPermitidas(c).find((t): t is keyof typeof proximoPasso => t in proximoPasso)
+  if (!passo) return null
+  const { rotulo, icone, executar, aviso } = proximoPasso[passo]
+  const clicar = async () => {
+    setEnviando(true)
+    try {
+      await executar(c.id)
+      avisar({ titulo: aviso, descricao: `Consulta nº ${c.id} gravada pela API.` })
+      aoAlterar()
+    } catch (falha) {
+      avisar({ titulo: 'A API recusou a mudança', descricao: comoErroApi(falha).mensagem, tom: 'danger' })
+    } finally {
+      setEnviando(false)
+    }
+  }
+  return (
+    <Botao tamanho="sm" icone={icone} carregando={enviando} onClick={clicar}>
+      {rotulo}
+    </Botao>
+  )
+}
+
+function ListaDoDia({ consultas, nomes, aoAlterar }: { consultas: Consulta[]; nomes: Nomes; aoAlterar: () => void }) {
   const [status, setStatus] = useState<StatusConsulta | 'TODAS'>('TODAS')
   const visiveis = consultas.filter((c) => status === 'TODAS' || c.status === status)
   const contar = (st: StatusConsulta) => consultas.filter((c) => c.status === st).length
@@ -318,27 +375,33 @@ function ListaDoDia({ consultas }: { consultas: Consulta[] }) {
                 <Th>Profissional</Th>
                 <Th>Motivo</Th>
                 <Th>Status</Th>
+                <Th>
+                  <span className="sr-only">Próximo passo</span>
+                </Th>
               </tr>
             </thead>
             <tbody>
               {visiveis.map((c) => {
-                const paciente = buscarPaciente(c.pacienteId)!
-                const prof = buscarProfissional(c.profissionalId)!
+                const paciente = nomes.paciente(c.pacienteId)
+                const prof = nomes.profissional(c.profissionalId)
                 return (
                   <Linha key={c.id} para={`/consultas/${c.id}`}>
                     <Td className={s.semQuebra}>
                       <Horario c={c} />
                     </Td>
                     <Td className={s.colPaciente}>
-                      <Pessoa nome={paciente.nome} para={`/pacientes/${paciente.id}`} tamanho="sm" />
+                      <Pessoa nome={paciente} para={`/pacientes/${c.pacienteId}`} tamanho="sm" />
                     </Td>
                     <Td className={s.colProfissional}>
-                      <p className={s.listaProfNome}>{prof.nome}</p>
-                      <p className={s.listaProfEsp}>{nomeEspecialidade(prof)}</p>
+                      <p className={s.listaProfNome}>{prof?.nome ?? `Profissional ${c.profissionalId}`}</p>
+                      <p className={s.listaProfEsp}>{prof ? nomeEspecialidade(prof) : ''}</p>
                     </Td>
                     <Td className={s.colMotivo}>{c.motivo}</Td>
                     <Td>
                       <SeloConsulta status={c.status} />
+                    </Td>
+                    <Td className={s.semQuebra}>
+                      <AcaoRapida c={c} aoAlterar={aoAlterar} />
                     </Td>
                   </Linha>
                 )

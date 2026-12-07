@@ -1,137 +1,216 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { CalendarClock, CalendarX, ClipboardCheck, UserX } from 'lucide-react'
+import { CalendarX, ClipboardCheck, NotebookPen, Play, UserCheck, UserX } from 'lucide-react'
 import {
   Alerta,
   AreaTexto,
   Botao,
   BotaoLink,
+  BotaoSegurar,
   CabecalhoCartao,
   CabecalhoPagina,
   Campo,
   Cartao,
   CorpoCartao,
-  Entrada,
   ListaDefinicao,
   Modal,
   Pagina,
-  usePrototipo,
-  BotaoSegurar,
+  Selo,
+  useAviso,
 } from '@/ds'
-import { Horario, Pessoa, RegistrosClinicos, SeloConsulta, nomeEspecialidade } from '@/componentes/dominio'
+import StatusMark from '@/ds/react-bits/StatusMark'
+import { Horario, Pessoa, SeloConsulta, nomeEspecialidade } from '@/componentes/dominio'
+import { CargaDaPagina, ErroApi } from '@/componentes/ErroApi'
+import { CpfProtegido } from '@/componentes/CpfProtegido'
 import { NaoEncontrada } from '@/app/NaoEncontrada'
-import { buscarConsulta, buscarPaciente, buscarProfissional, consultasDoProfissional, listarConsultas, listarRegistros } from '@/api'
-import { cabeNaDisponibilidade, conflitaCom, consultaOcupaAgenda, intervaloDaConsulta } from '@/dominio/regras'
-import { hoje, idade } from '@/lib/datas'
-import { diaDaSemana, formatarData, formatarDataLonga, formatarTelefone, relativo } from '@/lib/formato'
+import { api } from '@/api/vitalis'
+import { useAcao, useCarregar } from '@/api/useCarregar'
+import { transicoesPermitidas, type TransicaoConsulta } from '@/dominio/regras'
+import { hoje } from '@/lib/datas'
+import { diaDaSemana, formatarData, formatarDataHora, formatarDataLonga, formatarTelefone, relativo } from '@/lib/formato'
+import { especialidades, modalidades, prioridades } from '@/lib/rotulos'
+import type { Consulta, Paciente, ProfissionalSaude } from '@/tipos/dominio'
 import { cn } from '@/lib/cn'
 import s from './DetalheConsulta.module.css'
-import { CpfProtegido } from '@/componentes/CpfProtegido'
 
-type Acao = 'realizar' | 'reagendar' | 'cancelar' | 'faltou' | null
+type ModalAberto = 'concluir' | 'faltou' | 'cancelar' | 'observacoes' | null
 
 export function DetalheConsulta() {
   const { id } = useParams()
-  const prototipo = usePrototipo()
-  const [acao, setAcao] = useState<Acao>(null)
-  const [observacoes, setObservacoes] = useState('')
-  const [motivoCancelamento, setMotivoCancelamento] = useState('')
-  const c = buscarConsulta(Number(id))
-  const [novaData, setNovaData] = useState(c?.data ?? hoje())
-  const [novoHorario, setNovoHorario] = useState(c?.horario ?? '')
+  const carga = useCarregar(async () => {
+    const consulta = await api.consulta(Number(id))
+    const [paciente, profissional, doPaciente] = await Promise.all([
+      api.paciente(consulta.pacienteId),
+      api.profissional(consulta.profissionalId),
+      api.consultas({ pacienteId: consulta.pacienteId }),
+    ])
+    return { consulta, paciente, profissional, doPaciente }
+  }, [id])
 
-  if (!c) return <NaoEncontrada titulo="Consulta não encontrada" voltarPara="/consultas" voltarRotulo="Voltar à agenda" />
+  if (carga.erro?.status === 404) return <NaoEncontrada titulo="Consulta não encontrada" voltarPara="/consultas" voltarRotulo="Voltar à agenda" />
+  if (!carga.dados) return <CargaDaPagina erro={carga.erro} />
+  return <Ficha key={carga.dados.consulta.id} {...carga.dados} recarregar={carga.recarregar} />
+}
 
-  const paciente = buscarPaciente(c.pacienteId)!
-  const prof = buscarProfissional(c.profissionalId)!
-  const registros = listarRegistros({ tipo: 'consulta', id: c.id })
-  const anteriores = listarConsultas({ pacienteId: paciente.id })
-    .filter((x) => x.id !== c.id && x.data <= hoje())
-    .reverse()
+interface FichaProps {
+  consulta: Consulta
+  paciente: Paciente
+  profissional: ProfissionalSaude
+  doPaciente: Consulta[]
+  recarregar: () => void
+}
+
+const sucesso: Record<TransicaoConsulta | 'observacoes', string> = {
+  confirmar: 'Presença confirmada',
+  iniciar: 'Atendimento iniciado',
+  concluir: 'Consulta concluída',
+  faltou: 'Falta registrada',
+  cancelar: 'Consulta cancelada',
+  observacoes: 'Observações registradas',
+}
+
+function Ficha({ consulta: c, paciente, profissional: prof, doPaciente, recarregar }: FichaProps) {
+  const avisar = useAviso()
+  const acao = useAcao()
+  const [modal, setModal] = useState<ModalAberto>(null)
+  const [observacoes, setObservacoes] = useState(c.observacoes ?? '')
+  const emergencia = c.modalidade === 'EMERGENCIA'
+  const permitidas = transicoesPermitidas(c)
+  const pode = (t: TransicaoConsulta) => permitidas.includes(t)
+
+  const anteriores = doPaciente
+    .filter((x) => x.id !== c.id)
+    .sort((a, b) => `${b.data}${b.horario}`.localeCompare(`${a.data}${a.horario}`))
     .slice(0, 4)
-  const aberta = c.status === 'AGENDADA'
 
-  // Reagendamento: as mesmas regras do agendamento (RN3 + RF7), ignorando a própria consulta
-  const novoIntervalo = novoHorario ? intervaloDaConsulta({ data: novaData, horario: novoHorario, duracaoMinutos: c.duracaoMinutos }) : undefined
-  const conflito =
-    novoIntervalo &&
-    consultasDoProfissional(prof.id).find((x) => x.id !== c.id && consultaOcupaAgenda(x) && conflitaCom(novoIntervalo, intervaloDaConsulta(x)))
-  const foraDaJanela = novoHorario && !cabeNaDisponibilidade(prof, novaData, novoHorario, c.duracaoMinutos)
-  const passado = novaData < hoje()
-
-  const fechar = () => setAcao(null)
-  const concluir = (titulo: string) => {
-    fechar()
-    prototipo(titulo)
+  const abrir = (m: ModalAberto) => {
+    acao.limpar()
+    setModal(m)
   }
+  const fechar = () => setModal(null)
+
+  const executar = (t: TransicaoConsulta | 'observacoes') =>
+    acao.executar(async () => {
+      if (t === 'confirmar') await api.confirmarConsulta(c.id)
+      if (t === 'iniciar') await api.iniciarConsulta(c.id)
+      if (t === 'concluir') await api.concluirConsulta(c.id, observacoes)
+      if (t === 'faltou') await api.registrarFalta(c.id)
+      if (t === 'cancelar') await api.cancelarConsulta(c.id)
+      if (t === 'observacoes') await api.registrarObservacoes(c.id, observacoes.trim())
+      avisar({ titulo: sucesso[t], descricao: `Consulta nº ${c.id} gravada pela API.` })
+      setModal(null)
+      recarregar()
+    })
+
+  const migalhaAgenda = `/consultas${c.data !== hoje() ? `?data=${c.data}` : ''}`
 
   return (
     <Pagina>
       <CabecalhoPagina
-        migalhas={[{ rotulo: 'Agenda', para: `/consultas${c.data !== hoje() ? `?data=${c.data}` : ''}` }, { rotulo: `Consulta nº ${c.id}` }]}
+        migalhas={[{ rotulo: 'Agenda', para: migalhaAgenda }, { rotulo: `Consulta nº ${c.id}` }]}
         titulo={c.motivo}
         descricao={
           <span className={s.descricao}>
             <SeloConsulta status={c.status} />
-            <span className="inicial-maiuscula">{diaDaSemana(c.data)}</span>, {formatarDataLonga(c.data)} · <Horario c={c} />
+            {emergencia && c.prioridade && <Selo tom={prioridades[c.prioridade].tom}>Prioridade {prioridades[c.prioridade].rotulo.toLowerCase()}</Selo>}
+            <span>{modalidades[c.modalidade]}</span>
+            <span>
+              <span className="inicial-maiuscula">{diaDaSemana(c.data)}</span>, {formatarDataLonga(c.data)}
+            </span>
+            <Horario c={c} />
           </span>
         }
         acoes={
-          aberta && (
-            <>
-              <Botao variante="fantasma" icone={<CalendarX />} onClick={() => setAcao('cancelar')}>
+          <>
+            {pode('cancelar') && (
+              <Botao variante="fantasma" icone={<CalendarX />} onClick={() => abrir('cancelar')}>
                 Cancelar
               </Botao>
-              <Botao icone={<CalendarClock />} onClick={() => setAcao('reagendar')}>
-                Reagendar
+            )}
+            {pode('faltou') && (
+              <Botao icone={<UserX />} onClick={() => abrir('faltou')}>
+                Registrar falta
               </Botao>
-              <Botao variante="primario" icone={<ClipboardCheck />} onClick={() => setAcao('realizar')}>
-                Registrar atendimento
+            )}
+            {pode('confirmar') && (
+              <Botao variante="primario" icone={<UserCheck />} carregando={acao.enviando && modal === null} onClick={() => executar('confirmar')}>
+                Confirmar presença
               </Botao>
-            </>
-          )
+            )}
+            {pode('iniciar') && (
+              <Botao variante="primario" icone={<Play />} carregando={acao.enviando && modal === null} onClick={() => executar('iniciar')}>
+                Iniciar atendimento
+              </Botao>
+            )}
+            {pode('concluir') && (
+              <Botao variante="primario" icone={<ClipboardCheck />} onClick={() => abrir('concluir')}>
+                Concluir atendimento
+              </Botao>
+            )}
+            {c.status === 'CONCLUIDA' && (
+              <Botao icone={<NotebookPen />} onClick={() => abrir('observacoes')}>
+                {c.observacoes ? 'Editar observações' : 'Registrar observações'}
+              </Botao>
+            )}
+          </>
         }
       />
 
       <div className={s.colunas}>
         <div className={s.pilha}>
+          {modal === null && <ErroApi erro={acao.erro} />}
           {c.status === 'CANCELADA' && (
             <Alerta tom="danger" titulo="Consulta cancelada">
-              O registro foi mantido para o histórico do paciente (RN6). Para atendê-lo, agende uma nova consulta.
+              O registro foi mantido no histórico do paciente (RN6). Para atendê-lo, agende uma nova consulta.
             </Alerta>
           )}
-          {aberta && c.data === hoje() && (
+          {c.status === 'NAO_COMPARECEU' && (
+            <Alerta tom="warn" titulo="O paciente não compareceu">
+              O horário do profissional foi liberado e a falta fica no histórico do paciente.
+            </Alerta>
+          )}
+          {c.status === 'AGENDADA' && c.data === hoje() && (
             <Alerta tom="info" titulo={`Consulta de hoje, às ${c.horario}`}>
-              Ao final do atendimento, registre as observações médicas para fechar a consulta.
+              Confirme a presença quando o paciente chegar à recepção. Depois, inicie e conclua o atendimento.
             </Alerta>
           )}
+
+          <Cartao>
+            <CabecalhoCartao titulo="Andamento" descricao="Cada etapa é uma transição gravada pela API; só as transições válidas ficam disponíveis." />
+            <CorpoCartao>
+              <Etapas c={c} />
+            </CorpoCartao>
+          </Cartao>
 
           <Cartao>
             <CabecalhoCartao titulo="Atendimento" />
             <CorpoCartao>
               <ListaDefinicao
                 colunas={3}
-                itens={[
-                  { rotulo: 'Data', valor: `${formatarData(c.data)} (${relativo(c.data)})` },
-                  { rotulo: 'Horário', valor: <Horario c={c} /> },
-                  { rotulo: 'Duração', valor: `${c.duracaoMinutos} minutos` },
-                ]}
+                itens={
+                  emergencia
+                    ? [
+                        { rotulo: 'Chegada', valor: c.chegada ? formatarDataHora(c.chegada) : 'Sem registro' },
+                        { rotulo: 'Prioridade', valor: c.prioridade ? prioridades[c.prioridade].rotulo : 'Sem registro' },
+                        { rotulo: 'Modalidade', valor: modalidades[c.modalidade] },
+                      ]
+                    : [
+                        { rotulo: 'Data', valor: `${formatarData(c.data)} (${relativo(c.data)})` },
+                        { rotulo: 'Horário', valor: <Horario c={c} /> },
+                        { rotulo: 'Duração', valor: `${c.duracaoMinutos} minutos` },
+                        { rotulo: 'Modalidade', valor: modalidades[c.modalidade] },
+                        { rotulo: 'Especialidade', valor: c.especialidade ? especialidades[c.especialidade].rotulo : 'Clínica geral' },
+                      ]
+                }
               />
               <div className={s.observacoes}>
                 <p className={s.observacoesRotulo}>Observações médicas</p>
-                {c.observacoesMedicas ? (
-                  <p className={s.observacoesTexto}>{c.observacoesMedicas}</p>
+                {c.observacoes ? (
+                  <p className={s.observacoesTexto}>{c.observacoes}</p>
                 ) : (
-                  <p className={s.observacoesVazio}>{aberta ? 'Preenchidas na realização da consulta.' : 'Sem observações.'}</p>
+                  <p className={s.observacoesVazio}>{c.status === 'CONCLUIDA' ? 'Sem observações registradas.' : 'Registradas na conclusão do atendimento.'}</p>
                 )}
               </div>
-            </CorpoCartao>
-          </Cartao>
-
-          <Cartao>
-            <CabecalhoCartao titulo="Registros clínicos" descricao="Diagnósticos, prescrições e exames feitos nesta consulta" />
-            <CorpoCartao>
-              <RegistrosClinicos registros={registros} />
             </CorpoCartao>
           </Cartao>
         </div>
@@ -140,7 +219,7 @@ export function DetalheConsulta() {
           <Cartao>
             <CabecalhoCartao titulo="Paciente" />
             <CorpoCartao className={s.corpoPaciente}>
-              <Pessoa nome={paciente.nome} detalhe={`${idade(paciente.dataNascimento)} anos`} para={`/pacientes/${paciente.id}`} tamanho="lg" />
+              <Pessoa nome={paciente.nome} detalhe={`${paciente.idade} anos`} para={`/pacientes/${paciente.id}`} tamanho="lg" />
               <ListaDefinicao
                 colunas={1}
                 itens={[
@@ -161,14 +240,16 @@ export function DetalheConsulta() {
           </Cartao>
           {anteriores.length > 0 && (
             <Cartao>
-              <CabecalhoCartao titulo="Consultas anteriores" />
+              <CabecalhoCartao titulo="Outras consultas do paciente" />
               <ul className={s.anteriores}>
                 {anteriores.map((x) => (
                   <li key={x.id}>
                     <Link to={`/consultas/${x.id}`} className={s.anterior}>
                       <div className={s.anteriorTexto}>
                         <p className={s.anteriorMotivo}>{x.motivo}</p>
-                        <p className={cn(s.anteriorData, 'tabular')}>{formatarData(x.data)}</p>
+                        <p className={cn(s.anteriorData, 'tabular')}>
+                          {formatarData(x.data)} · {x.horario}
+                        </p>
                       </div>
                       <SeloConsulta status={x.status} />
                     </Link>
@@ -180,94 +261,78 @@ export function DetalheConsulta() {
         </div>
       </div>
 
-      {/* Realizar */}
       <Modal
-        aberto={acao === 'realizar'}
+        aberto={modal === 'concluir'}
         aoFechar={fechar}
-        titulo="Registrar atendimento"
-        descricao={`${paciente.nome} · ${c.horario}`}
+        titulo="Concluir atendimento"
+        descricao={`${paciente.nome} · iniciado ${c.iniciadoEm ? `em ${formatarDataHora(c.iniciadoEm)}` : 'agora'}`}
         largura="lg"
         rodape={
           <>
-            <Botao variante="fantasma" icone={<UserX />} onClick={() => setAcao('faltou')} className={s.naoCompareceu}>
-              Paciente não compareceu
-            </Botao>
             <Botao variante="fantasma" onClick={fechar}>
               Voltar
             </Botao>
-            <Botao variante="primario" disabled={!observacoes.trim()} onClick={() => concluir('Consulta realizada')}>
+            <Botao variante="primario" icone={<ClipboardCheck />} carregando={acao.enviando} onClick={() => executar('concluir')}>
               Concluir consulta
             </Botao>
           </>
         }
       >
-        <Campo rotulo="Observações médicas" obrigatorio ajuda="Ficam no histórico do paciente e não podem ser apagadas.">
-          {(p) => <AreaTexto {...p} value={observacoes} onChange={(e) => setObservacoes(e.target.value)} className={s.campoObservacoes} placeholder="Queixa, exame físico, conduta…" />}
-        </Campo>
+        <div className={s.alertas}>
+          <Campo rotulo="Observações médicas" ajuda="Ficam no histórico do paciente. Podem ser registradas agora ou depois da conclusão.">
+            {(p) => <AreaTexto {...p} value={observacoes} onChange={(e) => setObservacoes(e.target.value)} className={s.campoObservacoes} placeholder="Queixa, exame físico, conduta…" />}
+          </Campo>
+          <ErroApi erro={acao.erro} />
+        </div>
       </Modal>
 
       <Modal
-        aberto={acao === 'faltou'}
+        aberto={modal === 'observacoes'}
+        aoFechar={fechar}
+        titulo={c.observacoes ? 'Editar observações médicas' : 'Registrar observações médicas'}
+        descricao="A API só aceita observações depois que a consulta foi concluída."
+        largura="lg"
+        rodape={
+          <>
+            <Botao variante="fantasma" onClick={fechar}>
+              Voltar
+            </Botao>
+            <Botao variante="primario" icone={<NotebookPen />} carregando={acao.enviando} disabled={!observacoes.trim()} onClick={() => executar('observacoes')}>
+              Salvar observações
+            </Botao>
+          </>
+        }
+      >
+        <div className={s.alertas}>
+          <Campo rotulo="Observações médicas" obrigatorio>
+            {(p) => <AreaTexto {...p} value={observacoes} onChange={(e) => setObservacoes(e.target.value)} className={s.campoObservacoes} />}
+          </Campo>
+          <ErroApi erro={acao.erro} />
+        </div>
+      </Modal>
+
+      <Modal
+        aberto={modal === 'faltou'}
         aoFechar={fechar}
         largura="sm"
         titulo="Registrar falta?"
         descricao={`A consulta fica com status "Não compareceu" e o horário de ${prof.nome.split(' ').slice(0, 2).join(' ')} é liberado.`}
         rodape={
           <>
-            <Botao variante="fantasma" onClick={() => setAcao('realizar')}>
+            <Botao variante="fantasma" onClick={fechar}>
               Voltar
             </Botao>
-            <Botao variante="primario" onClick={() => concluir('Falta registrada')}>
+            <Botao variante="primario" icone={<UserX />} carregando={acao.enviando} onClick={() => executar('faltou')}>
               Registrar falta
             </Botao>
           </>
         }
-      />
-
-      {/* Reagendar */}
-      <Modal
-        aberto={acao === 'reagendar'}
-        aoFechar={fechar}
-        titulo="Reagendar consulta"
-        descricao={`Mesmo paciente e profissional. Hoje: ${formatarData(c.data)} às ${c.horario}.`}
-        rodape={
-          <>
-            <Botao variante="fantasma" onClick={fechar}>
-              Cancelar
-            </Botao>
-            <Botao variante="primario" disabled={!novoHorario || Boolean(conflito) || Boolean(foraDaJanela) || passado} onClick={() => concluir('Consulta reagendada')}>
-              Confirmar novo horário
-            </Botao>
-          </>
-        }
       >
-        <div className={s.novoHorario}>
-          <Campo rotulo="Nova data" obrigatorio>
-            {(p) => <Entrada {...p} type="date" min={hoje()} value={novaData} onChange={(e) => setNovaData(e.target.value)} />}
-          </Campo>
-          <Campo rotulo="Novo horário" obrigatorio>
-            {(p) => <Entrada {...p} type="time" step={300} value={novoHorario} onChange={(e) => setNovoHorario(e.target.value)} />}
-          </Campo>
-        </div>
-        <div className={s.alertas}>
-          {passado && <Alerta tom="danger" titulo="Data no passado" />}
-          {foraDaJanela && !passado && (
-            <Alerta tom="warn" titulo="Fora da disponibilidade">
-              {prof.nome} não atende neste horário (RF7).
-            </Alerta>
-          )}
-          {conflito && (
-            <Alerta tom="danger" titulo="Conflito de horário (RN3)">
-              Já existe consulta das {conflito.horario} com {buscarPaciente(conflito.pacienteId)?.nome}.
-            </Alerta>
-          )}
-          {novoHorario && !conflito && !foraDaJanela && !passado && <Alerta tom="ok" titulo="Horário livre" />}
-        </div>
+        <ErroApi erro={acao.erro} />
       </Modal>
 
-      {/* Cancelar */}
       <Modal
-        aberto={acao === 'cancelar'}
+        aberto={modal === 'cancelar'}
         aoFechar={fechar}
         largura="sm"
         titulo="Cancelar consulta?"
@@ -277,16 +342,50 @@ export function DetalheConsulta() {
             <Botao variante="fantasma" onClick={fechar}>
               Voltar
             </Botao>
-            <BotaoSegurar disabled={!motivoCancelamento.trim()} feito="Consulta cancelada" aoConfirmar={() => concluir('Consulta cancelada')}>
+            <BotaoSegurar key={acao.falhas} feito="Consulta cancelada" aoConfirmar={() => executar('cancelar')}>
               Segure para cancelar
             </BotaoSegurar>
           </>
         }
       >
-        <Campo rotulo="Motivo do cancelamento" obrigatorio>
-          {(p) => <AreaTexto {...p} value={motivoCancelamento} onChange={(e) => setMotivoCancelamento(e.target.value)} placeholder="Ex.: paciente pediu remarcação" />}
-        </Campo>
+        <ErroApi erro={acao.erro} />
       </Modal>
     </Pagina>
+  )
+}
+
+type EstadoEtapa = 'done' | 'pending' | 'failed'
+
+function Etapas({ c }: { c: Consulta }) {
+  const emergencia = c.modalidade === 'EMERGENCIA'
+  const iniciou = Boolean(c.iniciadoEm) || c.status === 'EM_ATENDIMENTO' || c.status === 'CONCLUIDA'
+  const confirmou = iniciou || c.status === 'CONFIRMADA' || c.status === 'AGUARDANDO'
+  const etapas: { titulo: string; detalhe: string; estado: EstadoEtapa }[] = [
+    emergencia
+      ? { titulo: 'Chegada', detalhe: c.chegada ? formatarDataHora(c.chegada) : 'Sem registro', estado: 'done' }
+      : { titulo: 'Agendada', detalhe: `${formatarData(c.data)} · ${c.horario}`, estado: 'done' },
+  ]
+  if (!emergencia && c.status !== 'CANCELADA' && c.status !== 'NAO_COMPARECEU') {
+    etapas.push({ titulo: 'Presença confirmada', detalhe: confirmou ? 'Paciente na recepção' : 'Aguardando a chegada', estado: confirmou ? 'done' : 'pending' })
+  }
+  if (iniciou || (c.status !== 'CANCELADA' && c.status !== 'NAO_COMPARECEU')) {
+    etapas.push({ titulo: 'Em atendimento', detalhe: c.iniciadoEm ? formatarDataHora(c.iniciadoEm) : 'Ainda não iniciado', estado: iniciou ? 'done' : 'pending' })
+  }
+  if (c.status === 'CANCELADA') etapas.push({ titulo: 'Cancelada', detalhe: 'Encerrada sem atendimento', estado: 'failed' })
+  else if (c.status === 'NAO_COMPARECEU') etapas.push({ titulo: 'Não compareceu', detalhe: 'Falta registrada', estado: 'failed' })
+  else etapas.push({ titulo: 'Concluída', detalhe: c.concluidoEm ? formatarDataHora(c.concluidoEm) : 'Ainda não concluída', estado: c.status === 'CONCLUIDA' ? 'done' : 'pending' })
+
+  return (
+    <ol className={s.etapas}>
+      {etapas.map((e) => (
+        <li key={e.titulo} className={cn(s.etapa, e.estado === 'pending' && s.etapaPendente)}>
+          <StatusMark status={e.estado} size={20} color="var(--ink-3)" doneColor="var(--ok)" errorColor="var(--danger)" />
+          <div>
+            <p className={s.etapaTitulo}>{e.titulo}</p>
+            <p className={cn(s.etapaDetalhe, 'tabular')}>{e.detalhe}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
   )
 }

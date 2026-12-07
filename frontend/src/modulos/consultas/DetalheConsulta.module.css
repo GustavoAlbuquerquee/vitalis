@@ -86,25 +86,39 @@
   color: var(--ink-3);
 }
 
-/* ───────── Modais ───────── */
-@media (min-width: 640px) {
-  .naoCompareceu { margin-right: auto; }
-}
-
 .campoObservacoes { min-height: 144px; }
-
-.novoHorario {
-  display: grid;
-  gap: 16px;
-}
-
-@media (min-width: 640px) {
-  .novoHorario { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 
 .alertas {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 16px;
+  gap: 12px;
 }
+
+.etapas {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .etapas { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+}
+
+.etapa {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.etapaTitulo {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+}
+
+.etapaDetalhe {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  color: var(--ink-3);
+}
+
+.etapaPendente .etapaTitulo { color: var(--ink-3); font-weight: 500; }

@@ -47,16 +47,8 @@
 
 .horarios {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
   gap: 6px;
-}
-
-@media (min-width: 640px) {
-  .horarios { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-}
-
-@media (min-width: 768px) {
-  .horarios { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
 
 .slot {
@@ -228,3 +220,64 @@
   line-height: var(--lh-sm);
   color: var(--ink-2);
 }
+
+.colunaCheia {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.livres {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.livre {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--raio-controle);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+.livre:hover { border-color: var(--brand); }
+
+.livreAtivo {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.livreTexto {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.livreNome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 500;
+}
+
+.livreDetalhe {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  color: var(--ink-3);
+}
+
+.livreMarca {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--brand);
+}
+
+.erroEnvio { margin-bottom: 12px; }
