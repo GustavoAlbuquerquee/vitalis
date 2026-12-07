@@ -10,6 +10,7 @@ import br.pucminas.vitalis.profissionais.model.Especialidade;
 import br.pucminas.vitalis.profissionais.model.ProfissionalSaude;
 import br.pucminas.vitalis.profissionais.model.TipoProfissional;
 import br.pucminas.vitalis.profissionais.service.ProfissionalCadastroService;
+import br.pucminas.vitalis.profissionais.service.ProfissionalDisponivelService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -26,6 +27,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import javax.validation.Valid;
 import java.net.URI;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -33,9 +35,11 @@ import java.util.List;
 public class ProfissionalController {
 
     private final ProfissionalCadastroService service;
+    private final ProfissionalDisponivelService disponiveis;
 
-    public ProfissionalController(ProfissionalCadastroService service) {
+    public ProfissionalController(ProfissionalCadastroService service, ProfissionalDisponivelService disponiveis) {
         this.service = service;
+        this.disponiveis = disponiveis;
     }
 
     @PostMapping
@@ -45,6 +49,14 @@ public class ProfissionalController {
         URI location = uriBuilder.path("/profissionais/{id}")
                 .buildAndExpand(profissional.getId()).toUri();
         return ResponseEntity.created(location).body(profissional);
+    }
+
+    @GetMapping("/disponiveis")
+    public List<ProfissionalSaude> listarDisponiveis(
+            @RequestParam(required = false) Especialidade especialidade,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime inicio,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fim) {
+        return disponiveis.listar(especialidade, inicio, fim);
     }
 
     @GetMapping("/{id}")

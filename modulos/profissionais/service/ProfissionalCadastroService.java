@@ -3,6 +3,7 @@ package br.pucminas.vitalis.profissionais.service;
 import br.pucminas.vitalis.comum.repository.Armazem;
 import br.pucminas.vitalis.comum.service.ConflitoDisponibilidadeException;
 import br.pucminas.vitalis.comum.service.DadosInvalidosException;
+import br.pucminas.vitalis.comum.service.Filtros;
 import br.pucminas.vitalis.comum.service.RecursoNaoEncontradoException;
 import br.pucminas.vitalis.comum.service.RegistroProfissionalDuplicadoException;
 import br.pucminas.vitalis.pacientes.service.PacienteAtendimentoService;
@@ -32,10 +33,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Service
 public class ProfissionalCadastroService implements ProfissionalService {
+
+    public static final Comparator<ProfissionalSaude> POR_NOME =
+            Comparator.comparing(ProfissionalSaude::getNome).thenComparing(ProfissionalSaude::getId);
+    public static final Predicate<ProfissionalSaude> ATIVO = ProfissionalSaude::isAtivo;
 
     private final Map<Long, ProfissionalSaude> profissionais = new ConcurrentHashMap<>();
     private final Map<Long, List<Encaminhamento>> encaminhamentos = new ConcurrentHashMap<>();
@@ -119,15 +126,21 @@ public class ProfissionalCadastroService implements ProfissionalService {
         return buscar(id);
     }
 
+    public static Predicate<ProfissionalSaude> naArea(Especialidade area) {
+        return area == null ? Filtros.<ProfissionalSaude>todos() : profissional -> profissional.atuaNaArea(area);
+    }
+
+    public <R> List<R> consultar(Predicate<? super ProfissionalSaude> criterio,
+                                 Comparator<? super ProfissionalSaude> ordem,
+                                 Function<? super ProfissionalSaude, ? extends R> projecao) {
+        return Filtros.aplicar(profissionais.values(), criterio, ordem, projecao);
+    }
+
     public List<ProfissionalSaude> listar(Especialidade especialidade, TipoProfissional tipo) {
-        return profissionais.values().stream()
-                .filter(p -> tipo == null || tipo.name().equals(p.getTipo()))
-                .filter(p -> especialidade == null
-                        || (p instanceof Especialista
-                        && ((Especialista) p).getEspecialidade() == especialidade)
-                        || (p instanceof ClinicoGeral && especialidade == Especialidade.CLINICA_GERAL))
-                .sorted(Comparator.comparing(ProfissionalSaude::getNome))
-                .collect(Collectors.toList());
+        Predicate<ProfissionalSaude> criterio = Filtros.<ProfissionalSaude, String>igual(
+                        ProfissionalSaude::getTipo, tipo == null ? null : tipo.name())
+                .and(naArea(especialidade));
+        return consultar(criterio, POR_NOME, Function.identity());
     }
 
     public synchronized void desativar(Long id) {

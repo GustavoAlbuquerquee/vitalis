@@ -2,6 +2,7 @@ package br.pucminas.vitalis.comum.service;
 
 import br.pucminas.vitalis.comum.model.Atendimento;
 import org.springframework.stereotype.Service;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -46,6 +47,18 @@ public class AgendaService {
                 throw new AtendimentoIndisponivelException(restricao.mensagem.apply(novo));
             }
         }
+    }
+
+    public boolean estaLivre(Function<Atendimento<?, ?>, ?> recurso, Object valor,
+                             LocalDateTime inicio, LocalDateTime fim) {
+        return listarAtendimentos().stream()
+                .filter(Atendimento::ocupaAgenda)
+                .filter(existente -> valor != null && valor.equals(recurso.apply(existente)))
+                .noneMatch(existente -> existente.sobrepoe(inicio, fim));
+    }
+
+    public boolean profissionalLivre(Long profissionalId, LocalDateTime inicio, LocalDateTime fim) {
+        return estaLivre(atendimento -> atendimento.getProfissional().getId(), profissionalId, inicio, fim);
     }
 
     private static final class Restricao {

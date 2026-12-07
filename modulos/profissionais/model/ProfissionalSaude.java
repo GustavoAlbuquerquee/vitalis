@@ -52,6 +52,10 @@ public abstract class ProfissionalSaude extends Pessoa {
         return disponibilidades.stream().anyMatch(janela -> janela.contem(inicio, fim));
     }
 
+    public boolean atuaNaArea(Especialidade area) {
+        return false;
+    }
+
     @Override
     public String getIdentificacaoPrincipal() { return registroProfissional; }
 }

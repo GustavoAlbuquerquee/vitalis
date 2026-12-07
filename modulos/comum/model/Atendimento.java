@@ -43,7 +43,11 @@ public abstract class Atendimento<P extends Pessoa, R extends Pessoa> {
     }
 
     public final boolean sobrepoe(Atendimento<?, ?> outro) {
-        return getInicio().isBefore(outro.getFim()) && outro.getInicio().isBefore(getFim());
+        return sobrepoe(outro.getInicio(), outro.getFim());
+    }
+
+    public final boolean sobrepoe(LocalDateTime inicio, LocalDateTime fim) {
+        return getInicio().isBefore(fim) && inicio.isBefore(getFim());
     }
 
     public boolean ocupaAgenda() { return true; }

@@ -34,4 +34,9 @@ public class Especialista extends ProfissionalSaude {
     public boolean atendeNaEspecialidade(Especialidade solicitada) {
         return especialidade == solicitada;
     }
+
+    @Override
+    public boolean atuaNaArea(Especialidade area) {
+        return atendeNaEspecialidade(area);
+    }
 }
