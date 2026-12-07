@@ -148,6 +148,24 @@ class PersistenciaTest {
     }
 
     @Test
+    void internacaoCanceladaNaoVoltaAOcuparOQuartoAposReiniciar() {
+        Long pacienteId = paciente("Paciente Cancelado", "96001338914");
+        Long especialistaId = especialista("PERSIST-3");
+        Quarto quarto = quarto("PERSIST-CANCELADA", 2);
+        Internacao internacao = internar(pacienteId, especialistaId, quarto.getId());
+        internacoes.cancelar(internacao.getId());
+
+        QuartoService quartosReabertos = new QuartoService(quartosNoBanco);
+        InternacaoService internacoesReabertas = new InternacaoService(quartosReabertos,
+                pacientes::buscarEntidadePorId, profissionais, internacoesNoBanco);
+
+        Internacao reaberta = internacoesReabertas.buscar(internacao.getId());
+        assertEquals(StatusInternacao.CANCELADA, reaberta.getStatus());
+        assertEquals(internacao.getDataEfetivaAlta(), reaberta.getDataEfetivaAlta());
+        assertEquals(0, quartosReabertos.buscar(quarto.getId()).getOcupacaoAtual());
+    }
+
+    @Test
     void quartoDesativadoContinuaDesativadoAposReiniciar() {
         Quarto quarto = quarto("PERSIST-DESATIVADO", 2);
         quartos.desativar(quarto.getId());

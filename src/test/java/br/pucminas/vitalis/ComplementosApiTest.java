@@ -131,4 +131,28 @@ class ComplementosApiTest {
                 .andExpect(jsonPath("$.codigo").value("QUARTO_INDISPONIVEL"));
         mvc.perform(delete("/quartos/{id}", 999999)).andExpect(status().isNotFound());
     }
+
+    @Test
+    void cancelamentoDeInternacaoLiberaAVaga() throws Exception {
+        long paciente = paciente("Paciente Cancelamento", "08386379499");
+        long clinico = profissional("CLINICO_GERAL", "CMP-CG-2", null);
+        long quarto = criar("/quartos", quarto("CMP-202", 1, "APARTAMENTO"));
+        long internacao = criar("/internacoes", internacao(paciente, clinico, quarto));
+        mvc.perform(get("/quartos/disponiveis")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.numero == 'CMP-202')]").isEmpty());
+
+        mvc.perform(patch("/internacoes/{id}/cancelamento", internacao))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELADA"))
+                .andExpect(jsonPath("$.dataEfetivaAlta").value("2030-01-01T08:00:00"));
+        mvc.perform(get("/quartos/disponiveis")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.numero == 'CMP-202')]").isNotEmpty());
+        mvc.perform(get("/internacoes").param("status", "CANCELADA").param("pacienteId", String.valueOf(paciente)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+
+        mvc.perform(patch("/internacoes/{id}/cancelamento", internacao))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("TRANSICAO_INVALIDA"));
+        mvc.perform(patch("/internacoes/{id}/cancelamento", 999999)).andExpect(status().isNotFound());
+    }
 }
