@@ -52,7 +52,10 @@ class EmergenciaApiTest {
         long primeira = criar(emergencia());
         postar(emergencia().put("prioridade", "ALTA")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("ATENDIMENTO_INDISPONIVEL"))
-                .andExpect(jsonPath("$.mensagem", containsString("emergência aguardando ou em atendimento")));
+                .andExpect(jsonPath("$.mensagem", containsString("emergência aguardando ou em atendimento")))
+                .andExpect(jsonPath("$.detalhes.length()").value(1))
+                .andExpect(jsonPath("$.detalhes[0]")
+                        .value("Conclua ou cancele a emergência aberta do paciente antes de registrar outra"));
         mvc.perform(delete("/consultas/{id}", primeira)).andExpect(status().isNoContent());
 
         long segunda = criar(emergencia().put("prioridade", "ALTA"));

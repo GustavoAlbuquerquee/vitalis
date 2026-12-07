@@ -1,5 +1,6 @@
 package br.pucminas.vitalis.comum.controller;
 
+import br.pucminas.vitalis.comum.service.AtendimentoIndisponivelException;
 import br.pucminas.vitalis.comum.service.QuartoSemVagasException;
 import br.pucminas.vitalis.comum.service.DadosInvalidosException;
 import br.pucminas.vitalis.comum.service.RecursoNaoEncontradoException;
@@ -69,6 +70,23 @@ public class GlobalExceptionHandlerTest {
     }
 
     @Test
+    public void deveUsarODetalheProprioDoAtendimentoIndisponivel() throws Exception {
+        mockMvc.perform(get("/teste/atendimento-com-detalhe"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ATENDIMENTO_INDISPONIVEL"))
+                .andExpect(jsonPath("$.detalhes.length()").value(1))
+                .andExpect(jsonPath("$.detalhes[0]").value("Conclua a emergência aberta"));
+    }
+
+    @Test
+    public void deveManterODetalheGenericoQuandoOAtendimentoIndisponivelNaoTrazDetalhe() throws Exception {
+        mockMvc.perform(get("/teste/atendimento-sem-detalhe"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ATENDIMENTO_INDISPONIVEL"))
+                .andExpect(jsonPath("$.detalhes[0]").value("Escolha outro horário ou outro recurso para o atendimento"));
+    }
+
+    @Test
     public void deveTraduzirTransicaoInvalidaPara409() throws Exception {
         mockMvc.perform(get("/teste/transicao"))
                 .andExpect(status().isConflict())
@@ -105,6 +123,16 @@ public class GlobalExceptionHandlerTest {
         @GetMapping("/teste/409")
         public void capacidadeExcedida() {
             throw new QuartoSemVagasException("302", 2);
+        }
+
+        @GetMapping("/teste/atendimento-com-detalhe")
+        public void atendimentoComDetalhe() {
+            throw new AtendimentoIndisponivelException("Emergência já aberta", "Conclua a emergência aberta");
+        }
+
+        @GetMapping("/teste/atendimento-sem-detalhe")
+        public void atendimentoSemDetalhe() {
+            throw new AtendimentoIndisponivelException("Horário ocupado");
         }
 
         @GetMapping("/teste/transicao")

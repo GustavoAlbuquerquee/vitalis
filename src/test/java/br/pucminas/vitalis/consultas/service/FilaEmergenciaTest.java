@@ -84,6 +84,8 @@ class FilaEmergenciaTest {
         AtendimentoIndisponivelException erro = assertThrows(AtendimentoIndisponivelException.class,
                 () -> criar(9, PrioridadeEmergencia.CRITICA, 50L));
         assertEquals("ATENDIMENTO_INDISPONIVEL", erro.getCodigo());
+        assertEquals("Conclua ou cancele a emergência aberta do paciente antes de registrar outra",
+                erro.getDetalhes().get(0));
         service(10).iniciar(aguardando);
         assertThrows(AtendimentoIndisponivelException.class, () -> criar(10, PrioridadeEmergencia.BAIXA, 50L));
         assertEquals(1, service(10).listar(null, 50L, null, null, ModalidadeConsulta.EMERGENCIA).size());
