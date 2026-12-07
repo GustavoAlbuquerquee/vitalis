@@ -74,6 +74,32 @@ class PacienteServiceTest {
     }
 
     @Test
+    @DisplayName("deve devolver o endereco completo que permite reenviar a edicao")
+    void deveDevolverOEnderecoCompletoQuePermiteReenviarAEdicao() {
+        PacienteRequest pedido = pedido("Maria Silva", "529.982.247-25");
+        pedido.getEndereco().setComplemento("Apto 201");
+        pedido.getEndereco().setCep("30110000");
+        PacienteResponse criado = service.criar(pedido);
+
+        EnderecoDTO endereco = criado.getEnderecoCompleto();
+        assertEquals("Rua das Acácias", endereco.getLogradouro());
+        assertEquals("120", endereco.getNumero());
+        assertEquals("Apto 201", endereco.getComplemento());
+        assertEquals("Vila Nova", endereco.getBairro());
+        assertEquals("Belo Horizonte", endereco.getCidade());
+        assertEquals(UF.MG, endereco.getUf());
+        assertEquals("30110-000", endereco.getCep());
+        assertTrue(criado.getEndereco().startsWith("Rua das Acácias, 120 Apto 201"));
+
+        PacienteRequest edicao = pedido("Maria Silva Souza", "529.982.247-25");
+        edicao.setEndereco(endereco);
+        PacienteResponse atualizado = service.atualizar(criado.getId(), edicao);
+
+        assertEquals("30110-000", atualizado.getEnderecoCompleto().getCep());
+        assertEquals(criado.getEndereco(), atualizado.getEndereco());
+    }
+
+    @Test
     @DisplayName("deve recusar atualizacao quando o cpf pertence a outro paciente")
     void deveRecusarAtualizacaoQuandoOCpfPertenceAOutroPaciente() {
         service.criar(pedido("Maria Silva", "529.982.247-25"));

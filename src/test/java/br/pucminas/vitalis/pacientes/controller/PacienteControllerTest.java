@@ -108,6 +108,23 @@ class PacienteControllerTest {
     }
 
     @Test
+    @DisplayName("GET por id deve devolver o endereco completo junto do texto formatado")
+    void getPorIdDeveDevolverOEnderecoCompletoJuntoDoTextoFormatado() throws Exception {
+        mockMvc.perform(post("/pacientes")
+                .contentType(MediaType.APPLICATION_JSON).content(PACIENTE_VALIDO));
+
+        mockMvc.perform(get("/pacientes/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.endereco", containsString("Rua das Acácias, 120")))
+                .andExpect(jsonPath("$.enderecoCompleto.logradouro").value("Rua das Acácias"))
+                .andExpect(jsonPath("$.enderecoCompleto.numero").value("120"))
+                .andExpect(jsonPath("$.enderecoCompleto.bairro").value("Vila Nova"))
+                .andExpect(jsonPath("$.enderecoCompleto.cidade").value("Belo Horizonte"))
+                .andExpect(jsonPath("$.enderecoCompleto.uf").value("MG"))
+                .andExpect(jsonPath("$.enderecoCompleto.cep").value("30110-000"));
+    }
+
+    @Test
     @DisplayName("GET da listagem deve devolver pagina com total")
     void getDaListagemDeveDevolverPaginaComTotal() throws Exception {
         mockMvc.perform(post("/pacientes")
