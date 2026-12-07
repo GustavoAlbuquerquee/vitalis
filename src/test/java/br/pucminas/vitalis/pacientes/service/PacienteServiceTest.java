@@ -123,6 +123,30 @@ class PacienteServiceTest {
     }
 
     @Test
+    @DisplayName("deve listar apenas os desativados quando pedido")
+    void deveListarApenasOsDesativadosQuandoPedido() {
+        PacienteResponse ana = service.criar(pedido("Ana Lima", "529.982.247-25"));
+        service.criar(pedido("Bruno Dias", "168.995.350-09"));
+        service.desativar(ana.getId());
+
+        PaginaResponse<PacienteResponse> desativados = service.listar(null, null, false, 0, 20);
+        PaginaResponse<PacienteResponse> ativos = service.listar(null, null, true, 0, 20);
+
+        assertEquals(1, desativados.getTotalDeItens());
+        assertEquals("Ana Lima", desativados.getConteudo().get(0).getNome());
+        assertFalse(desativados.getConteudo().get(0).isAtivo());
+        assertEquals(1, ativos.getTotalDeItens());
+        assertEquals("Bruno Dias", ativos.getConteudo().get(0).getNome());
+        assertEquals(0, service.listar("bruno", null, false, 0, 20).getTotalDeItens(),
+                "o filtro de nome continua valendo entre os desativados");
+
+        service.reativar(ana.getId());
+
+        assertEquals(0, service.listar(null, null, false, 0, 20).getTotalDeItens());
+        assertEquals(2, service.listar(null, null, 0, 20).getTotalDeItens());
+    }
+
+    @Test
     @DisplayName("deve liberar o cpf de paciente desativado apenas apos reativacao")
     void deveManterOCpfReservadoMesmoComPacienteDesativado() {
         PacienteResponse criado = service.criar(pedido("Maria Silva", "529.982.247-25"));

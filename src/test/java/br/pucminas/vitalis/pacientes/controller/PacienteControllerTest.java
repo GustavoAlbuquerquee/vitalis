@@ -152,4 +152,35 @@ class PacienteControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ativo").value(false));
     }
+
+    @Test
+    @DisplayName("GET com ativo=false deve listar os desativados e o padrao continua listando os ativos")
+    void getComAtivoFalseDeveListarOsDesativados() throws Exception {
+        mockMvc.perform(post("/pacientes")
+                .contentType(MediaType.APPLICATION_JSON).content(PACIENTE_VALIDO));
+        mockMvc.perform(post("/pacientes")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(PACIENTE_VALIDO.replace("Maria Silva", "Joao Souza").replace("529.982.247-25", "168.995.350-09")));
+        mockMvc.perform(delete("/pacientes/1"));
+
+        mockMvc.perform(get("/pacientes").param("ativo", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalDeItens").value(1))
+                .andExpect(jsonPath("$.conteudo[0].nome").value("Maria Silva"))
+                .andExpect(jsonPath("$.conteudo[0].ativo").value(false));
+        mockMvc.perform(get("/pacientes").param("ativo", "true"))
+                .andExpect(jsonPath("$.totalDeItens").value(1))
+                .andExpect(jsonPath("$.conteudo[0].nome").value("Joao Souza"));
+        mockMvc.perform(get("/pacientes"))
+                .andExpect(jsonPath("$.totalDeItens").value(1))
+                .andExpect(jsonPath("$.conteudo[0].ativo").value(true));
+    }
+
+    @Test
+    @DisplayName("GET com ativo invalido deve devolver 400")
+    void getComAtivoInvalidoDeveDevolver400() throws Exception {
+        mockMvc.perform(get("/pacientes").param("ativo", "talvez"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("DADOS_INVALIDOS"));
+    }
 }
