@@ -103,7 +103,9 @@ public class ProfissionalCadastroService implements ProfissionalService {
         atual.setRegistroProfissional(validado.getRegistroProfissional());
         atual.setTelefone(validado.getTelefone());
         atual.setEmail(validado.getEmail());
-        atual.setAtivo(validado.isAtivo());
+        if (request.getAtivo() != null) {
+            atual.setAtivo(request.getAtivo());
+        }
         if (atual instanceof Especialista) {
             ((Especialista) atual).setEspecialidade(((Especialista) validado).getEspecialidade());
         } else if (atual instanceof Cirurgiao) {
@@ -203,14 +205,15 @@ public class ProfissionalCadastroService implements ProfissionalService {
 
     private ProfissionalSaude criar(Long id, ProfissionalRequest request) {
         TipoProfissional tipo = request.getTipo();
+        boolean ativo = !Boolean.FALSE.equals(request.getAtivo());
         if (tipo == TipoProfissional.CLINICO_GERAL) {
             return new ClinicoGeral(id, request.getNome(), request.getRegistroProfissional(),
-                    request.getTelefone(), request.getEmail(), request.isAtivo());
+                    request.getTelefone(), request.getEmail(), ativo);
         }
         if (tipo == TipoProfissional.ESPECIALISTA) {
             try {
                 return new Especialista(id, request.getNome(), request.getRegistroProfissional(),
-                        request.getTelefone(), request.getEmail(), request.isAtivo(), request.getEspecialidade());
+                        request.getTelefone(), request.getEmail(), ativo, request.getEspecialidade());
             } catch (IllegalArgumentException exception) {
                 throw new DadosInvalidosException(exception.getMessage(), java.util.Collections.<String>emptyList());
             }
@@ -220,7 +223,7 @@ public class ProfissionalCadastroService implements ProfissionalService {
                     java.util.Collections.singletonList("areaCirurgica: obrigatório"));
         }
         return new Cirurgiao(id, request.getNome(), request.getRegistroProfissional(),
-                request.getTelefone(), request.getEmail(), request.isAtivo(), request.getAreaCirurgica());
+                request.getTelefone(), request.getEmail(), ativo, request.getAreaCirurgica());
     }
 
     private void persistir(ProfissionalSaude profissional) {

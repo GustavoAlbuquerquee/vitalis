@@ -20,7 +20,7 @@ public class ProfissionalRequest {
     @NotBlank
     @Email
     private String email;
-    private boolean ativo = true;
+    private Boolean ativo;
     private Especialidade especialidade;
     private String areaCirurgica;
 
@@ -64,11 +64,11 @@ public class ProfissionalRequest {
         this.email = email;
     }
 
-    public boolean isAtivo() {
+    public Boolean getAtivo() {
         return ativo;
     }
 
-    public void setAtivo(boolean ativo) {
+    public void setAtivo(Boolean ativo) {
         this.ativo = ativo;
     }
 
