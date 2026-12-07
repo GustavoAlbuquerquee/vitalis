@@ -23,11 +23,96 @@ quartos, internações e procedimentos cirúrgicos gravam no banco H2 em arquivo
 | Método | Rota | Resposta |
 |---|---|---|
 | `POST` | `/pacientes` | `201` · `409` se CPF duplicado |
-| `GET` | `/pacientes/{id}` | `200` · `404` |
-| `GET` | `/pacientes?nome=&cpf=` | `200` paginado |
+| `GET` | `/pacientes/{id}` | `200` · `404` · também devolve pacientes desativados |
+| `GET` | `/pacientes/cpf/{cpf}` | `200` · `404` · busca pelo CPF, com ou sem máscara |
+| `GET` | `/pacientes?nome=&cpf=&ativo=&pagina=&tamanho=` | `200` paginado · `ativo=false` lista os desativados · `400` se `ativo` tiver valor inválido |
 | `PUT` | `/pacientes/{id}` | `200` · `404` |
-| `DELETE` | `/pacientes/{id}` | `204` |
+| `DELETE` | `/pacientes/{id}` | `204` · `404` · `409` se há internação ativa (`PACIENTE_COM_INTERNACAO_ATIVA`) · desativação lógica |
+| `PATCH` | `/pacientes/{id}/reativacao` | `200` com o paciente reativado · `404` |
 | `GET` | `/pacientes/{id}/historico` | `200` · `404` |
+
+### Resposta de paciente
+
+Todas as rotas acima devolvem o paciente no mesmo formato. O campo `endereco`
+continua sendo o texto formatado de sempre (logradouro, número e complemento,
+seguidos de bairro e cidade/UF, sem o CEP). O campo `enderecoCompleto`, novo,
+traz o mesmo endereço em partes, com o CEP, no formato aceito pelo `POST` e pelo
+`PUT`. Quem edita um paciente pode reenviar esse objeto como `endereco` sem
+digitar nada de novo.
+
+Trecho da resposta, sem o texto de `endereco`:
+
+```json
+{
+  "id": 1,
+  "nome": "Maria Silva",
+  "cpf": "529.982.247-25",
+  "dataNascimento": "1994-03-14",
+  "idade": 32,
+  "telefone": "31999990000",
+  "email": "maria@exemplo.com",
+  "enderecoCompleto": {
+    "logradouro": "Rua das Acácias",
+    "numero": "120",
+    "complemento": "Apto 201",
+    "bairro": "Vila Nova",
+    "cidade": "Belo Horizonte",
+    "uf": "MG",
+    "cep": "30110-000"
+  },
+  "ativo": true
+}
+```
+
+`enderecoCompleto` é `null` apenas em cadastros sem endereço. O CEP volta com
+hífen; o `POST` e o `PUT` aceitam com ou sem.
+
+### Listagem
+
+`GET /pacientes` devolve uma página com `conteudo`, `pagina`, `tamanho`,
+`totalDeItens` e `totalDePaginas`, ordenada pelo nome.
+
+| Parâmetro | Padrão | Efeito |
+|---|---|---|
+| `nome` | vazio | Trecho do nome, sem diferenciar acento nem caixa |
+| `cpf` | vazio | Trecho do CPF, com ou sem máscara |
+| `ativo` | `true` | `true` lista os ativos; `false` lista só os desativados |
+| `pagina` | `0` | Página pedida, a partir de zero |
+| `tamanho` | `20` | Itens por página, até 100 |
+
+Assim como `GET /quartos?situacao=DESATIVADO`, o filtro devolve só o grupo
+pedido: `?ativo=false` não mistura ativos e desativados.
+
+### Busca por CPF
+
+`GET /pacientes/cpf/52998224725` (ou `/pacientes/cpf/529.982.247-25`) devolve o
+paciente dono do CPF, ativo ou desativado. CPF sem cadastro devolve `404`
+`RECURSO_NAO_ENCONTRADO`.
+
+### Desativação e reativação
+
+`DELETE /pacientes/{id}` responde `204` sem corpo e marca o paciente com
+`ativo: false`. Nada é apagado: ele continua em `GET /pacientes/{id}`, na busca
+por CPF, em `GET /pacientes?ativo=false` e no histórico, e o CPF continua
+reservado. Paciente com internação `ATIVA` não é desativado (RN22): a resposta é
+`409`, e a alta ou o cancelamento da internação vêm antes. Uma transferência não
+basta, porque o paciente continua internado no quarto novo.
+
+```json
+{
+  "timestamp": "2026-12-07T10:15:00",
+  "status": 409,
+  "codigo": "PACIENTE_COM_INTERNACAO_ATIVA",
+  "mensagem": "O paciente Maria Silva possui internação ativa e não pode ser desativado",
+  "caminho": "/api/v1/pacientes/1",
+  "detalhes": ["Registre a alta ou o cancelamento da internação ativa antes de desativar o paciente"]
+}
+```
+
+`PATCH /pacientes/{id}/reativacao` não recebe corpo, devolve `200` com o
+paciente já com `ativo: true` e o recoloca nas listagens e nos agendamentos.
+Reativar um paciente que já está ativo não muda nada e também responde `200`.
+Id inexistente devolve `404`.
 
 ## Profissionais
 
@@ -85,7 +170,10 @@ A resposta é uma lista ordenada pelo nome, no mesmo formato de
 anteriores. A partir daí não recebe consultas novas (`409`,
 `PARTICIPANTE_INATIVO`) nem procedimentos (`422`, `PROFISSIONAL_INCOMPATIVEL`) e
 não aparece em `/profissionais/disponiveis`. Um `PUT /profissionais/{id}` com
-`"ativo": true` o reativa. Id inexistente devolve `404`.
+`"ativo": true` o reativa e um com `"ativo": false` o desativa. Sem o campo
+`ativo` (ou com `"ativo": null`), o `PUT` mantém a situação atual: editar o
+cadastro de um profissional desativado não o reativa. No `POST`, o campo ausente
+cadastra o profissional como ativo. Id inexistente devolve `404`.
 
 ### Encaminhamento
 
@@ -155,9 +243,10 @@ chegada. Campos desconhecidos e enums numéricos são rejeitados com 400.
 
 O paciente só pode ter uma emergência aberta por vez. Se ele já tem uma
 emergência `AGUARDANDO` ou `EM_ATENDIMENTO`, a nova é recusada com `409`
-`ATENDIMENTO_INDISPONIVEL` e a mensagem "O paciente já possui uma emergência
-aguardando ou em atendimento". Depois que a anterior é concluída ou cancelada,
-uma nova emergência é aceita.
+`ATENDIMENTO_INDISPONIVEL`, a mensagem "O paciente já possui uma emergência
+aguardando ou em atendimento" e, em `detalhes`, "Conclua ou cancele a emergência
+aberta do paciente antes de registrar outra". Depois que a anterior é concluída
+ou cancelada, uma nova emergência é aceita.
 
 - `GET /consultas?modalidade=EMERGENCIA&status=AGUARDANDO`
 - `GET /consultas?modalidade=EMERGENCIA&status=EM_ATENDIMENTO`
@@ -189,10 +278,16 @@ reiniciar. As telas do grupo "Operação (API)" do front-end consomem esta API.
 | `POST` | `/internacoes` | `201` · `409` quarto bloqueado (`QUARTO_INDISPONIVEL`), sem vagas (`QUARTO_SEM_VAGAS`) ou paciente já internado (`PACIENTE_JA_INTERNADO`) |
 | `GET` | `/internacoes/{id}` | `200` · `404` |
 | `GET` | `/internacoes/historico?pacienteId=` | `200` · entrada, saída e quarto de cada internação |
-| `GET` | `/internacoes?status=ATIVA&quartoId=&pacienteId=` | `200` · lista (array JSON, sem paginação), da entrada mais recente para a mais antiga |
+| `GET` | `/internacoes?status=ATIVA&quartoId=&pacienteId=` | `200` · lista (array JSON, sem paginação), da entrada mais recente para a mais antiga · `fim` nulo nas internações ativas |
 | `PATCH` | `/internacoes/{id}/alta` | `200` · `422` data de alta inválida · `409` se a internação não está ativa |
 | `PATCH` | `/internacoes/{id}/transferencia` | `200` · `409` |
 | `PATCH` | `/internacoes/{id}/cancelamento` | `200` · `409` se a internação não está ativa (`TRANSICAO_INVALIDA`) · `404` |
+
+Cada internação traz `inicio` (igual a `dataEntrada`) e `fim` (igual a
+`dataEfetivaAlta`). Enquanto a internação está `ATIVA`, `fim` e
+`dataEfetivaAlta` são `null`; a alta, a transferência e o cancelamento
+preenchem os dois. Internamente a internação ativa continua ocupando um
+período em aberto, então o cálculo de conflitos não muda.
 
 ### Cancelamento de internação
 
@@ -368,7 +463,7 @@ Toda falha devolve o mesmo corpo, montado por `GlobalExceptionHandler`:
 |---|---|
 | `400` | Campo obrigatório ausente, formato inválido |
 | `404` | Recurso não encontrado |
-| `409` | Violação de regra de negócio: `ATENDIMENTO_INDISPONIVEL`, `QUARTO_SEM_VAGAS`, `QUARTO_INDISPONIVEL`, `QUARTO_OCUPADO`, `NUMERO_QUARTO_DUPLICADO`, `PACIENTE_JA_INTERNADO`, `TRANSICAO_INVALIDA` |
+| `409` | Violação de regra de negócio: `ATENDIMENTO_INDISPONIVEL`, `QUARTO_SEM_VAGAS`, `QUARTO_INDISPONIVEL`, `QUARTO_OCUPADO`, `NUMERO_QUARTO_DUPLICADO`, `PACIENTE_JA_INTERNADO`, `PACIENTE_COM_INTERNACAO_ATIVA`, `TRANSICAO_INVALIDA` |
 | `422` | `PROFISSIONAL_INCOMPATIVEL` (especialidade divergente ou profissional sem habilitação cirúrgica), `TIPO_QUARTO_INCOMPATIVEL` e `ALTA_INVALIDA` |
 | `500` | Falha não prevista; nunca deve vazar detalhe interno |
 
@@ -381,7 +476,15 @@ Toda falha devolve o mesmo corpo, montado por `GlobalExceptionHandler`:
 | `QuartoSemVagasException` | 409 | `QUARTO_SEM_VAGAS` | Internação em quarto que atingiu a capacidade máxima |
 
 As três têm tratamento próprio no `GlobalExceptionHandler`, que acrescenta em
-`detalhes` uma orientação de como resolver.
+`detalhes` uma orientação de como resolver. No caso de
+`ATENDIMENTO_INDISPONIVEL`, a orientação depende do motivo da recusa:
+
+| Situação | `detalhes` |
+|---|---|
+| Profissional já ocupado no período | "Escolha outro horário ou outro profissional livre neste período" |
+| Paciente já ocupado no período | "Escolha um horário em que o paciente não tenha outra consulta ou cirurgia marcada" |
+| Sala cirúrgica já reservada | "Escolha outra sala cirúrgica ou outro horário para o procedimento" |
+| Emergência já aberta para o paciente | "Conclua ou cancele a emergência aberta do paciente antes de registrar outra" |
 
 ### Exceções adicionadas depois da entrega
 
@@ -389,7 +492,8 @@ As três têm tratamento próprio no `GlobalExceptionHandler`, que acrescenta em
 |---|---|---|---|
 | `TipoQuartoIncompativelException` | 422 | `TIPO_QUARTO_INCOMPATIVEL` | Capacidade fora da faixa do tipo no cadastro ou na edição do quarto |
 | `QuartoOcupadoException` | 409 | `QUARTO_OCUPADO` | Edição ou desativação de quarto com internação ativa |
+| `PacienteComInternacaoAtivaException` | 409 | `PACIENTE_COM_INTERNACAO_ATIVA` | Desativação de paciente com internação ativa (RN22) |
 
-`TipoQuartoIncompativelException` tem tratamento próprio no
-`GlobalExceptionHandler`; `QuartoOcupadoException` já carrega a orientação em
-`detalhes`. As duas usam o mesmo formato de erro.
+`TipoQuartoIncompativelException` e `PacienteComInternacaoAtivaException` têm
+tratamento próprio no `GlobalExceptionHandler`; `QuartoOcupadoException` já
+carrega a orientação em `detalhes`. Todas usam o mesmo formato de erro.
