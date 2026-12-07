@@ -60,14 +60,14 @@ public class PacienteController {
         return ResponseEntity.ok(service.buscarPorCpf(cpf));
     }
 
-    /** Lista os ativos. Busca por nome ignora acento e caixa. */
     @GetMapping
     public ResponseEntity<PaginaResponse<PacienteResponse>> listar(
             @RequestParam(required = false) String nome,
             @RequestParam(required = false) String cpf,
+            @RequestParam(defaultValue = "true") boolean ativo,
             @RequestParam(defaultValue = "0") int pagina,
             @RequestParam(defaultValue = "20") int tamanho) {
-        return ResponseEntity.ok(service.listar(nome, cpf, pagina, tamanho));
+        return ResponseEntity.ok(service.listar(nome, cpf, ativo, pagina, tamanho));
     }
 
     @PutMapping("/{id}")

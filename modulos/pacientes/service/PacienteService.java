@@ -69,7 +69,11 @@ public class PacienteService {
 
     /** Lista apenas pacientes ativos. Desativado some da listagem mas continua acessível por id. */
     public PaginaResponse<PacienteResponse> listar(String nome, String cpf, int pagina, int tamanho) {
-        List<Paciente> encontrados = repository.listar(nome, cpf);
+        return listar(nome, cpf, true, pagina, tamanho);
+    }
+
+    public PaginaResponse<PacienteResponse> listar(String nome, String cpf, boolean ativo, int pagina, int tamanho) {
+        List<Paciente> encontrados = repository.listar(nome, cpf, ativo);
         List<PacienteResponse> resposta = new ArrayList<>(encontrados.size());
         for (Paciente p : encontrados) {
             resposta.add(PacienteResponse.de(p));

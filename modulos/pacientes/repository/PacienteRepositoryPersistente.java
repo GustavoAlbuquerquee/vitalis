@@ -40,8 +40,8 @@ public class PacienteRepositoryPersistente implements PacienteRepository {
     }
 
     @Override
-    public List<Paciente> listar(String nome, String cpf) {
-        return memoria.listar(nome, cpf);
+    public List<Paciente> listar(String nome, String cpf, boolean ativo) {
+        return memoria.listar(nome, cpf, ativo);
     }
 
     @Override
