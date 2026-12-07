@@ -11,7 +11,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -28,9 +32,44 @@ class ComplementosApiTest {
         return mvc.perform(post(rota).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(corpo)));
     }
 
+    private ResultActions colocar(String rota, Object corpo) throws Exception {
+        return mvc.perform(put(rota).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(corpo)));
+    }
+
+    private long criar(String rota, Object corpo) throws Exception {
+        String resposta = postar(rota, corpo).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return mapper.readTree(resposta).get("id").asLong();
+    }
+
+    private long paciente(String nome, String cpf) throws Exception {
+        ObjectNode endereco = mapper.createObjectNode().put("logradouro", "Rua C").put("numero", "3")
+                .put("bairro", "Centro").put("cidade", "Belo Horizonte").put("uf", "MG").put("cep", "30140000");
+        ObjectNode corpo = mapper.createObjectNode().put("nome", nome).put("cpf", cpf)
+                .put("dataNascimento", "1985-02-02").put("telefone", "31999999999")
+                .put("email", cpf + "@teste.com");
+        corpo.set("endereco", endereco);
+        return criar("/pacientes", corpo);
+    }
+
+    private long profissional(String tipo, String registro, String especialidade) throws Exception {
+        ObjectNode corpo = mapper.createObjectNode().put("tipo", tipo).put("nome", "Profissional " + registro)
+                .put("registroProfissional", registro).put("telefone", "31999999999")
+                .put("email", registro.replaceAll("\\W", "") + "@teste.com");
+        if (especialidade != null) {
+            corpo.put("especialidade", especialidade);
+        }
+        return criar("/profissionais", corpo);
+    }
+
     private ObjectNode quarto(String numero, int capacidade, String tipo) {
         return mapper.createObjectNode().put("numero", numero).put("andar", 2)
                 .put("capacidadeMaxima", capacidade).put("tipo", tipo);
+    }
+
+    private ObjectNode internacao(long pacienteId, long profissionalId, long quartoId) {
+        return mapper.createObjectNode().put("pacienteId", pacienteId).put("profissionalId", profissionalId)
+                .put("quartoId", quartoId).put("dataEntrada", "2030-01-01T08:00:00")
+                .put("dataPrevistaAlta", "2030-01-05").put("motivo", "Observação");
     }
 
     @Test
@@ -49,5 +88,47 @@ class ComplementosApiTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.tipo").value("UTI"))
                 .andExpect(jsonPath("$.capacidadeMaxima").value(1));
+    }
+
+    @Test
+    void putEDeleteDeQuartoRespeitamTipoEOcupacao() throws Exception {
+        long paciente = paciente("Paciente Quarto", "10433218100");
+        long clinico = profissional("CLINICO_GERAL", "CMP-CG-1", null);
+        long quarto = criar("/quartos", quarto("CMP-201", 2, "ENFERMARIA"));
+
+        colocar("/quartos/" + quarto, quarto("CMP-201", 2, "UTI"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.codigo").value("TIPO_QUARTO_INCOMPATIVEL"));
+        colocar("/quartos/" + quarto, quarto("CMP-201", 2, "APARTAMENTO"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tipo").value("APARTAMENTO"))
+                .andExpect(jsonPath("$.ativo").value(true));
+        colocar("/quartos/999999", quarto("CMP-404", 2, "APARTAMENTO"))
+                .andExpect(status().isNotFound());
+
+        long internacao = criar("/internacoes", internacao(paciente, clinico, quarto));
+        colocar("/quartos/" + quarto, quarto("CMP-201", 1, "APARTAMENTO"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("QUARTO_OCUPADO"));
+        mvc.perform(delete("/quartos/{id}", quarto))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("QUARTO_OCUPADO"))
+                .andExpect(jsonPath("$.detalhes[0]").isNotEmpty());
+
+        mvc.perform(patch("/internacoes/{id}/alta", internacao).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"dataEfetivaAlta\":\"2030-01-03T10:00:00\"}")).andExpect(status().isOk());
+        mvc.perform(delete("/quartos/{id}", quarto)).andExpect(status().isNoContent());
+
+        mvc.perform(get("/quartos")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.numero == 'CMP-201')]").isEmpty());
+        mvc.perform(get("/quartos").param("situacao", "DESATIVADO")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.numero == 'CMP-201')]").isNotEmpty());
+        mvc.perform(get("/quartos/{id}", quarto)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.situacao").value("DESATIVADO"))
+                .andExpect(jsonPath("$.ativo").value(false));
+        postar("/internacoes", internacao(paciente, clinico, quarto))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("QUARTO_INDISPONIVEL"));
+        mvc.perform(delete("/quartos/{id}", 999999)).andExpect(status().isNotFound());
     }
 }

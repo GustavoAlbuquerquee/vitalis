@@ -141,6 +141,21 @@ class PersistenciaTest {
         assertEquals(3, restaurado.getVagasDisponiveis());
         assertThrows(TipoQuartoIncompativelException.class,
                 () -> quartosReabertos.cadastrar(requisicaoQuarto("NOVA-UTI", 3, TipoQuarto.UTI)));
+        assertThrows(TipoQuartoIncompativelException.class,
+                () -> quartosReabertos.atualizar(9001L, requisicaoQuarto("LEGADO-UTI", 3, TipoQuarto.UTI)));
+        quartosReabertos.atualizar(9001L, requisicaoQuarto("LEGADO-UTI", 1, TipoQuarto.UTI));
+        assertEquals(1, new QuartoService(quartosNoBanco).buscar(9001L).getCapacidadeMaxima());
+    }
+
+    @Test
+    void quartoDesativadoContinuaDesativadoAposReiniciar() {
+        Quarto quarto = quarto("PERSIST-DESATIVADO", 2);
+        quartos.desativar(quarto.getId());
+
+        Quarto reaberto = new QuartoService(quartosNoBanco).buscar(quarto.getId());
+
+        assertEquals(SituacaoQuarto.DESATIVADO, reaberto.getSituacao());
+        assertEquals(0, reaberto.getVagasDisponiveis());
     }
 
     private Long paciente(String nome, String cpf) {
