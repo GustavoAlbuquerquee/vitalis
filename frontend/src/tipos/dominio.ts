@@ -1,9 +1,6 @@
-/*
- * Tipos do domínio, espelhando docs/diagrama-de-classes.md.
- * Os nomes seguem o glossário: paciente, profissional da saúde, quarto, atendimento.
- */
-
-export type UF = 'MG' | 'SP' | 'RJ' | 'ES'
+export type UF =
+  | 'AC' | 'AL' | 'AP' | 'AM' | 'BA' | 'CE' | 'DF' | 'ES' | 'GO' | 'MA' | 'MT' | 'MS' | 'MG' | 'PA'
+  | 'PB' | 'PR' | 'PE' | 'PI' | 'RJ' | 'RN' | 'RS' | 'RO' | 'RR' | 'SC' | 'SP' | 'SE' | 'TO'
 
 export type Especialidade =
   | 'CLINICA_GERAL'
@@ -17,13 +14,16 @@ export type Especialidade =
 export type EspecialidadeClinica = Exclude<Especialidade, 'CLINICA_GERAL'>
 
 export type TipoProfissional = 'CLINICO_GERAL' | 'ESPECIALISTA' | 'CIRURGIAO'
-export type StatusConsulta = 'AGENDADA' | 'REALIZADA' | 'CANCELADA' | 'NAO_COMPARECEU'
+export type ModalidadeConsulta = 'ROTINA' | 'ESPECIALIZADA' | 'EMERGENCIA'
+export type ModalidadeAtendimento = ModalidadeConsulta | 'CIRURGIA' | 'INTERNACAO'
+export type StatusConsulta = 'AGENDADA' | 'CONFIRMADA' | 'AGUARDANDO' | 'EM_ATENDIMENTO' | 'CONCLUIDA' | 'CANCELADA' | 'NAO_COMPARECEU'
+export type PrioridadeEmergencia = 'BAIXA' | 'MODERADA' | 'ALTA' | 'CRITICA'
 export type StatusInternacao = 'ATIVA' | 'ALTA_CONCEDIDA' | 'TRANSFERIDA' | 'CANCELADA'
-export type SituacaoQuarto = 'DISPONIVEL' | 'OCUPADO' | 'MANUTENCAO' | 'INTERDITADO'
+export type SituacaoQuarto = 'DISPONIVEL' | 'OCUPADO' | 'MANUTENCAO' | 'INTERDITADO' | 'DESATIVADO'
+export type BloqueioQuarto = Extract<SituacaoQuarto, 'MANUTENCAO' | 'INTERDITADO'>
 export type TipoQuarto = 'ENFERMARIA' | 'APARTAMENTO' | 'UTI' | 'ISOLAMENTO'
 export type StatusProcedimento = 'AGENDADO' | 'EM_ANDAMENTO' | 'CONCLUIDO' | 'CANCELADO'
 export type DiaSemana = 'SEGUNDA' | 'TERCA' | 'QUARTA' | 'QUINTA' | 'SEXTA' | 'SABADO' | 'DOMINGO'
-export type TipoRegistro = 'ANAMNESE' | 'DIAGNOSTICO' | 'PRESCRICAO' | 'EXAME' | 'EVOLUCAO'
 
 export interface Endereco {
   logradouro: string
@@ -31,34 +31,35 @@ export interface Endereco {
   complemento?: string
   bairro: string
   cidade: string
-  uf: UF
+  uf: string
   cep: string
 }
 
-interface Pessoa {
+export interface Paciente {
   id: number
   nome: string
+  cpf: string
+  dataNascimento: string
+  idade: number
   telefone: string
   email: string
+  endereco: string
   ativo: boolean
-}
-
-export interface Paciente extends Pessoa {
-  cpf: string
-  /** ISO yyyy-mm-dd */
-  dataNascimento: string
-  endereco: Endereco
 }
 
 export interface Disponibilidade {
   id: number
   diaSemana: DiaSemana
-  /** HH:mm */
   horaInicio: string
   horaFim: string
 }
 
-interface ProfissionalBase extends Pessoa {
+interface ProfissionalBase {
+  id: number
+  nome: string
+  telefone: string
+  email: string
+  ativo: boolean
   registroProfissional: string
   disponibilidades: Disponibilidade[]
 }
@@ -86,33 +87,40 @@ export interface Encaminhamento {
   motivo: string
 }
 
-export interface ProcedimentoCirurgico {
-  id: number
-  pacienteId: number
-  cirurgiaoId: number
-  descricao: string
-  tipoCirurgia: string
-  observacoesPreOperatorias?: string
-  observacoesPosOperatorias?: string
-  /** ISO yyyy-mm-ddTHH:mm */
-  dataHoraPrevista: string
-  /** ISO yyyy-mm-ddTHH:mm; ausente até o início efetivo. */
-  dataHoraEfetiva?: string
-  status: StatusProcedimento
-}
-
 export interface Consulta {
   id: number
   pacienteId: number
   profissionalId: number
-  /** ISO yyyy-mm-dd */
-  data: string
-  /** HH:mm */
-  horario: string
-  duracaoMinutos: number
-  motivo: string
-  observacoesMedicas?: string
+  modalidade: ModalidadeConsulta
   status: StatusConsulta
+  data: string
+  horario: string
+  duracaoMinutos: number | null
+  motivo: string
+  observacoes: string | null
+  especialidade: Especialidade | null
+  prioridade: PrioridadeEmergencia | null
+  chegada: string | null
+  iniciadoEm: string | null
+  concluidoEm: string | null
+}
+
+export interface ProcedimentoCirurgico {
+  id: number
+  pacienteId: number
+  pacienteNome: string
+  cirurgiaoId: number
+  cirurgiaoNome: string
+  descricao: string
+  tipoCirurgia: string
+  salaCirurgica: string
+  duracaoMinutos: number
+  dataHoraPrevista: string
+  dataHoraEfetiva: string | null
+  dataHoraConclusao: string | null
+  observacoesPreOperatorias: string | null
+  observacoesPosOperatorias: string | null
+  status: StatusProcedimento
 }
 
 export interface Internacao {
@@ -120,14 +128,26 @@ export interface Internacao {
   pacienteId: number
   profissionalId: number
   quartoId: number
-  /** ISO yyyy-mm-ddTHH:mm */
   dataEntrada: string
-  /** ISO yyyy-mm-dd */
   dataPrevistaAlta: string
-  dataEfetivaAlta?: string
+  dataEfetivaAlta: string | null
   motivo: string
-  observacoes?: string
+  observacoes: string | null
   status: StatusInternacao
+  paciente: Paciente
+  profissional: ProfissionalSaude
+}
+
+export interface HistoricoInternacao {
+  internacaoId: number
+  pacienteId: number
+  pacienteNome: string
+  quartoId: number
+  quartoNumero: string
+  entrada: string
+  saida: string | null
+  status: StatusInternacao
+  motivo: string
 }
 
 export interface Quarto {
@@ -136,16 +156,37 @@ export interface Quarto {
   andar: number
   capacidadeMaxima: number
   tipo: TipoQuarto
-  /** Só MANUTENCAO e INTERDITADO são decisão administrativa; o resto é derivado da ocupação. */
-  bloqueio?: Extract<SituacaoQuarto, 'MANUTENCAO' | 'INTERDITADO'>
+  bloqueio: BloqueioQuarto | null
+  ativo: boolean
+  situacao: SituacaoQuarto
+  ocupacaoAtual: number
+  vagasDisponiveis: number
 }
 
-export interface RegistroClinico {
+export interface Atendimento {
   id: number
-  atendimento: { tipo: 'consulta' | 'internacao'; id: number }
-  autorId: number
-  tipo: TipoRegistro
-  descricao: string
-  /** ISO yyyy-mm-ddTHH:mm */
-  dataRegistro: string
+  modalidade: ModalidadeAtendimento
+  situacao: string
+  pacienteId: number
+  pacienteNome: string
+  profissionalId: number
+  profissionalNome: string
+  inicio: string
+  fim: string | null
+  localReservado: string | null
+}
+
+export interface PainelIndicadores {
+  consultasRealizadas: { inicio: string | null; fim: string | null; quantidade: number }
+  atendimentosPorModalidade: Record<string, number>
+  ocupacaoQuartos: {
+    total: number
+    disponiveis: number
+    ocupados: number
+    bloqueados: number
+    leitosLivres: number
+    leitosOcupados: number
+    porSituacao: Partial<Record<SituacaoQuarto, number>>
+  }
+  atendimentosPorProfissional: { profissionalId: number; profissionalNome: string; quantidade: number }[]
 }

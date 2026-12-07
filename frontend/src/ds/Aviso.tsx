@@ -56,9 +56,3 @@ export function ProvedorAvisos({ children }: { children: ReactNode }) {
 }
 
 export const useAviso = () => useContext(Contexto)
-
-/** Aviso padrão enquanto não existe back-end: a ação foi entendida, mas nada foi gravado. */
-export function usePrototipo() {
-  const avisar = useAviso()
-  return (titulo: string) => avisar({ titulo, descricao: 'Protótipo de interface — nada foi gravado. A integração com a API vem na próxima etapa.', tom: 'info' })
-}

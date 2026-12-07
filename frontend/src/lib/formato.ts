@@ -84,3 +84,30 @@ export function mascaraCep(v: string): string {
   const d = v.replace(/\D/g, '').slice(0, 8)
   return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d
 }
+
+const TRAVESSAO = String.fromCharCode(0x2014)
+
+export function partesDoEndereco(texto: string): { logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string } {
+  const [esquerda = '', direita = ''] = texto.split(` ${TRAVESSAO} `)
+  const i = esquerda.lastIndexOf(', ')
+  const logradouro = i >= 0 ? esquerda.slice(0, i) : esquerda
+  const resto = i >= 0 ? esquerda.slice(i + 2) : ''
+  const [numero = '', ...complemento] = resto.split(' ')
+  const j = direita.lastIndexOf(', ')
+  const bairro = j >= 0 ? direita.slice(0, j) : direita
+  const cidadeUf = j >= 0 ? direita.slice(j + 2) : ''
+  const k = cidadeUf.lastIndexOf('/')
+  return {
+    logradouro,
+    numero,
+    complemento: complemento.join(' '),
+    bairro,
+    cidade: k >= 0 ? cidadeUf.slice(0, k) : cidadeUf,
+    uf: k >= 0 ? cidadeUf.slice(k + 1) : '',
+  }
+}
+
+export function cidadeDoEndereco(texto: string): string {
+  const { cidade, uf } = partesDoEndereco(texto)
+  return cidade ? `${cidade}${uf ? `/${uf}` : ''}` : ''
+}

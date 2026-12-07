@@ -1,6 +1,5 @@
 import type { Paciente } from '@/tipos/dominio'
-import { idade } from '@/lib/datas'
-import { formatarData } from '@/lib/formato'
+import { cidadeDoEndereco, formatarData } from '@/lib/formato'
 import { cn } from '@/lib/cn'
 import { CodigoDeBarras } from './CodigoDeBarras'
 import { CpfProtegido } from './CpfProtegido'
@@ -38,7 +37,7 @@ export function Pulseira({ paciente: p, quarto }: PulseiraProps) {
             <span className={s.campo}>
               <span className={s.rotulo}>Nasc.</span>
               <span className={s.mono}>{formatarData(p.dataNascimento)}</span>
-              <span>({idade(p.dataNascimento)} anos)</span>
+              <span>({p.idade} anos)</span>
             </span>
             <span className={s.campo}>
               <span className={s.rotulo}>CPF</span>
@@ -46,7 +45,7 @@ export function Pulseira({ paciente: p, quarto }: PulseiraProps) {
             </span>
             <span className={s.campo}>
               <span className={s.rotulo}>Cidade</span>
-              {p.endereco.cidade}/{p.endereco.uf}
+              {cidadeDoEndereco(p.endereco) || 'Não informada'}
             </span>
           </div>
         </div>

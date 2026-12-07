@@ -14,7 +14,7 @@ interface PontosProps {
  * É a representação direta da RN5 — dá para ver a capacidade, não só ler.
  */
 export function PontosOcupacao({ ocupacao, capacidade, situacao, tamanho = 'md' }: PontosProps) {
-  const bloqueado = situacao === 'MANUTENCAO' || situacao === 'INTERDITADO'
+  const bloqueado = situacao === 'MANUTENCAO' || situacao === 'INTERDITADO' || situacao === 'DESATIVADO'
   return (
     <span className={cn(s.pontos, s[tamanho])} role="img" aria-label={`${ocupacao} de ${capacidade} vagas ocupadas`}>
       {Array.from({ length: capacidade }, (_, i) => (
@@ -32,7 +32,7 @@ export function PontosOcupacao({ ocupacao, capacidade, situacao, tamanho = 'md' 
  * coberta cheia = ocupado, vazio = vaga, tracejado = quarto bloqueado.
  */
 export function LeitosOcupacao({ ocupacao, capacidade, situacao }: Omit<PontosProps, 'tamanho'>) {
-  const bloqueado = situacao === 'MANUTENCAO' || situacao === 'INTERDITADO'
+  const bloqueado = situacao === 'MANUTENCAO' || situacao === 'INTERDITADO' || situacao === 'DESATIVADO'
   return (
     <span className={s.leitos} role="img" aria-label={`${ocupacao} de ${capacidade} vagas ocupadas`}>
       {Array.from({ length: capacidade }, (_, i) => (
