@@ -58,6 +58,11 @@ classDiagram
         +NumeroQuartoDuplicadoException(String numero)
     }
 
+    class PacienteComInternacaoAtivaException {
+        -String nomePaciente
+        +PacienteComInternacaoAtivaException(String nomePaciente)
+    }
+
     class PacienteJaInternadoException {
         -String cpf
         +PacienteJaInternadoException(String cpf)
@@ -141,6 +146,7 @@ classDiagram
     RegraDeNegocioException <|-- CondicaoAtendimentoException
     RegraDeNegocioException <|-- ConflitoDisponibilidadeException
     RegraDeNegocioException <|-- NumeroQuartoDuplicadoException
+    RegraDeNegocioException <|-- PacienteComInternacaoAtivaException
     RegraDeNegocioException <|-- PacienteJaInternadoException
     RegraDeNegocioException <|-- ProfissionalIncompativelException
     RegraDeNegocioException <|-- QuartoIndisponivelException

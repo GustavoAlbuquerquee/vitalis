@@ -113,11 +113,13 @@ classDiagram
     class PacienteService {
         <<Service>>
         -PacienteRepository repository
+        -PacienteInternacaoService internacoes
         +criar(PacienteRequest) PacienteResponse
         +buscarPorId(Long) PacienteResponse
         +buscarEntidadePorId(Long) Paciente
         +buscarPorCpf(String) PacienteResponse
         +listar(String, String, int, int) PaginaResponse~PacienteResponse~
+        +listar(String, String, boolean, int, int) PaginaResponse~PacienteResponse~
         +atualizar(Long, PacienteRequest) PacienteResponse
         +desativar(Long) void
         +reativar(Long) void
@@ -292,6 +294,11 @@ classDiagram
         +profissionalLivre(Long, LocalDateTime, LocalDateTime) boolean
     }
 
+    class PacienteInternacaoService {
+        <<interface>>
+        +possuiInternacaoAtiva(Long) boolean
+    }
+
     class FonteAgenda {
         <<interface>>
         +listarAtendimentos() List~Atendimento~
@@ -375,6 +382,7 @@ classDiagram
     %% ===================== service -> service e fronteiras =====================
     ProfissionalService <|.. ProfissionalCadastroService
     FonteAgenda <|.. InternacaoService
+    PacienteInternacaoService <|.. InternacaoService
     ConsultaConfig ..> PacienteService : buscarEntidadePorId()
     ConsultaConfig ..> PacienteAtendimentoService : cria
     ProfissionalCadastroService --> PacienteAtendimentoService
@@ -406,6 +414,7 @@ classDiagram
 
     %% ===================== service -> repository =====================
     PacienteService --> PacienteRepository
+    PacienteService --> PacienteInternacaoService
     ConsultaService --> ConsultaRepository
     ProcedimentoCirurgicoService --> ProcedimentoRepositoryMemoria
     PacienteRepository <|.. PacienteRepositoryEmMemoria

@@ -673,11 +673,13 @@ classDiagram
     class PacienteService {
         <<Service>>
         -PacienteRepository repository
+        -PacienteInternacaoService internacoes
         +criar(PacienteRequest) PacienteResponse
         +buscarPorId(Long) PacienteResponse
         +buscarEntidadePorId(Long) Paciente
         +buscarPorCpf(String) PacienteResponse
         +listar(String, String, int, int) PaginaResponse~PacienteResponse~
+        +listar(String, String, boolean, int, int) PaginaResponse~PacienteResponse~
         +atualizar(Long, PacienteRequest) PacienteResponse
         +desativar(Long) void
         +reativar(Long) void
@@ -852,6 +854,11 @@ classDiagram
         +profissionalLivre(Long, LocalDateTime, LocalDateTime) boolean
     }
 
+    class PacienteInternacaoService {
+        <<interface>>
+        +possuiInternacaoAtiva(Long) boolean
+    }
+
     class FonteAgenda {
         <<interface>>
         +listarAtendimentos() List~Atendimento~
@@ -935,6 +942,7 @@ classDiagram
     %% ===================== service -> service e fronteiras =====================
     ProfissionalService <|.. ProfissionalCadastroService
     FonteAgenda <|.. InternacaoService
+    PacienteInternacaoService <|.. InternacaoService
     ConsultaConfig ..> PacienteService : buscarEntidadePorId()
     ConsultaConfig ..> PacienteAtendimentoService : cria
     ProfissionalCadastroService --> PacienteAtendimentoService
@@ -966,6 +974,7 @@ classDiagram
 
     %% ===================== service -> repository =====================
     PacienteService --> PacienteRepository
+    PacienteService --> PacienteInternacaoService
     ConsultaService --> ConsultaRepository
     ProcedimentoCirurgicoService --> ProcedimentoRepositoryMemoria
     PacienteRepository <|.. PacienteRepositoryEmMemoria
@@ -1047,6 +1056,11 @@ classDiagram
 
     class NumeroQuartoDuplicadoException {
         +NumeroQuartoDuplicadoException(String numero)
+    }
+
+    class PacienteComInternacaoAtivaException {
+        -String nomePaciente
+        +PacienteComInternacaoAtivaException(String nomePaciente)
     }
 
     class PacienteJaInternadoException {
@@ -1132,6 +1146,7 @@ classDiagram
     RegraDeNegocioException <|-- CondicaoAtendimentoException
     RegraDeNegocioException <|-- ConflitoDisponibilidadeException
     RegraDeNegocioException <|-- NumeroQuartoDuplicadoException
+    RegraDeNegocioException <|-- PacienteComInternacaoAtivaException
     RegraDeNegocioException <|-- PacienteJaInternadoException
     RegraDeNegocioException <|-- ProfissionalIncompativelException
     RegraDeNegocioException <|-- QuartoIndisponivelException
@@ -1160,6 +1175,7 @@ classDiagram
 | `PacienteJaInternadoException` | 409 | `PACIENTE_JA_INTERNADO` | Paciente com internação ativa (RN4, RN15) |
 | `QuartoIndisponivelException` | 409 | `QUARTO_INDISPONIVEL` | Quarto em manutenção, interditado ou desativado (RN4, RN17) |
 | `QuartoOcupadoException` | 409 | `QUARTO_OCUPADO` | Editar ou desativar quarto com internação ativa (RN17) |
+| `PacienteComInternacaoAtivaException` | 409 | `PACIENTE_COM_INTERNACAO_ATIVA` | Desativar paciente com internação ativa (RN22) |
 | `QuartoSemVagasException` | 409 | `QUARTO_SEM_VAGAS` | Quarto lotado (RN5, RN15) |
 | `RegistroDuplicadoException` | 409 | `REGISTRO_DUPLICADO` | CPF já cadastrado |
 | `RegistroProfissionalDuplicadoException` | 409 | `REGISTRO_PROFISSIONAL_DUPLICADO` | Registro profissional repetido (RN8) |
@@ -1639,6 +1655,7 @@ Detalhe de cada regra em [regras-de-negocio.md](regras-de-negocio.md).
 | RN19 | `Internacao.cancelar(momento)` e `InternacaoService.cancelar()` (seção 4.3) | `TransicaoInvalidaException` |
 | RN20 | `Pessoa.desativar()`; `ProfissionalDisponivelService` com `ATIVO`, `naArea`, `atendeEm` e `livreNaAgenda` | `CondicaoAtendimentoException`, `ProfissionalIncompativelException`, `DadosInvalidosException` |
 | RN21 | `ProfissionalCadastroService.encaminhar()` usa `PacienteAtendimentoService.buscarPorId()` | `RecursoNaoEncontradoException` |
+| RN22 | `PacienteService.desativar()` consulta `PacienteInternacaoService.possuiInternacaoAtiva()`, implementada por `InternacaoService` | `PacienteComInternacaoAtivaException` |
 
 ---
 

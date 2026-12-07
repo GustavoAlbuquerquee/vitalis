@@ -4,7 +4,7 @@
 |---|---|
 | [Arquitetura](arquitetura.md) | Como o sistema é dividido e por quê |
 | [Requisitos](requisitos.md) | O que o sistema precisa fazer |
-| [Regras de negócio](regras-de-negocio.md) | As 21 regras (RN1 a RN21), detalhadas e rastreadas até o código |
+| [Regras de negócio](regras-de-negocio.md) | As 22 regras (RN1 a RN22), detalhadas e rastreadas até o código |
 | [Diagrama de classes](diagrama-de-classes.md) | Domínio, camadas, exceções, máquinas de estado e persistência |
 | [Modelo de dados](modelo-de-dados.md) | Como o domínio vira tabelas ou documentos |
 | [API](api.md) | Endpoints previstos, recurso por recurso |
