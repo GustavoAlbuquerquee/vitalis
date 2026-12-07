@@ -155,4 +155,19 @@ class ComplementosApiTest {
                 .andExpect(jsonPath("$.codigo").value("TRANSICAO_INVALIDA"));
         mvc.perform(patch("/internacoes/{id}/cancelamento", 999999)).andExpect(status().isNotFound());
     }
+
+    @Test
+    void deleteDeProfissionalDesativaSemApagar() throws Exception {
+        long profissional = profissional("ESPECIALISTA", "CMP-ESP-1", "ORTOPEDIA");
+
+        mvc.perform(delete("/profissionais/{id}", profissional)).andExpect(status().isNoContent());
+
+        mvc.perform(get("/profissionais/{id}", profissional)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.ativo").value(false))
+                .andExpect(jsonPath("$.especialidade").value("ORTOPEDIA"));
+        mvc.perform(get("/profissionais").param("especialidade", "ORTOPEDIA")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.registroProfissional == 'CMP-ESP-1')].ativo").value(false));
+        mvc.perform(delete("/profissionais/{id}", 999999)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.codigo").value("RECURSO_NAO_ENCONTRADO"));
+    }
 }
