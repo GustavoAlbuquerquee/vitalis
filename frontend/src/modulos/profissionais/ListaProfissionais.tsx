@@ -4,19 +4,21 @@ import { LayoutGrid, List, SearchX, UserPlus } from 'lucide-react'
 import { Botao, BotaoLink, Busca, CabecalhoPagina, Cartao, EstadoVazio, Etiqueta, Linha, Pagina, Pilulas, Segmentado, Selo, Tabela, Td, Th, Avatar } from '@/ds'
 import { Pessoa, nomeEspecialidade } from '@/componentes/dominio'
 import { especialidadeDoProfissional } from '@/dominio/profissionais'
-import { listarConsultas, listarProfissionais } from '@/api'
+import { EstadoDaCarga } from '@/componentes/ErroApi'
+import { api } from '@/api/vitalis'
+import { useCarregar } from '@/api/useCarregar'
 import { hoje, indiceDiaSemana, minutos } from '@/lib/datas'
 import { formatarTelefone, normalizar, plural } from '@/lib/formato'
 import { diasSemana, especialidades, type Tom } from '@/lib/rotulos'
-import type { Especialidade, ProfissionalSaude } from '@/tipos/dominio'
+import type { Consulta, Especialidade, ProfissionalSaude } from '@/tipos/dominio'
 import { cn } from '@/lib/cn'
 import s from './ListaProfissionais.module.css'
 
 type Filtro = Especialidade | 'TODAS'
 type Visao = 'grade' | 'tabela'
 
-/** Situação de hoje a partir das janelas de disponibilidade do dia da semana. */
 function situacaoHoje(p: ProfissionalSaude, agora: number): { rotulo: string; tom: Tom } {
+  if (!p.ativo) return { rotulo: 'Desativado', tom: 'neutral' }
   const dia = diasSemana[indiceDiaSemana(hoje())].valor
   const janelas = p.disponibilidades.filter((j) => j.diaSemana === dia).sort((a, b) => a.horaInicio.localeCompare(b.horaInicio))
   if (!janelas.length) return { rotulo: 'Não atende hoje', tom: 'neutral' }
@@ -27,12 +29,11 @@ function situacaoHoje(p: ProfissionalSaude, agora: number): { rotulo: string; to
   return { rotulo: `Encerrou às ${janelas[janelas.length - 1].horaFim}`, tom: 'neutral' }
 }
 
-function consultasHoje(p: ProfissionalSaude) {
-  const lista = listarConsultas({ profissionalId: p.id, data: hoje() }).filter((c) => c.status !== 'CANCELADA')
-  return { total: lista.length, aSeguir: lista.filter((c) => c.status === 'AGENDADA').length }
+function consultasHoje(p: ProfissionalSaude, doDia: Consulta[]) {
+  const lista = doDia.filter((c) => c.profissionalId === p.id && c.status !== 'CANCELADA' && c.status !== 'NAO_COMPARECEU')
+  return { total: lista.length, aSeguir: lista.filter((c) => c.status === 'AGENDADA' || c.status === 'CONFIRMADA' || c.status === 'AGUARDANDO').length }
 }
 
-/** Sete chips Seg…Dom; os dias com janela de disponibilidade ficam destacados. */
 function DiasAtendimento({ p }: { p: ProfissionalSaude }) {
   const indiceHoje = indiceDiaSemana(hoje())
   const atende = diasSemana.filter((d) => p.disponibilidades.some((j) => j.diaSemana === d.valor))
@@ -60,7 +61,9 @@ export function ListaProfissionais() {
   const [visao, setVisao] = useState<Visao>('grade')
 
   const agora = new Date().getHours() * 60 + new Date().getMinutes()
-  const todos = listarProfissionais()
+  const carga = useCarregar(() => Promise.all([api.profissionais(), api.consultas({ data: hoje() })]), [])
+  const [todos, doDia] = carga.dados ?? [[], []]
+  const ativos = todos.filter((p) => p.ativo).length
   const atendendoAgora = todos.filter((p) => situacaoHoje(p, agora).tom === 'ok').length
 
   const q = normalizar(busca.trim())
@@ -73,8 +76,6 @@ export function ListaProfissionais() {
       (digitos.length >= 2 && p.registroProfissional.replace(/\D/g, '').includes(digitos)),
   )
   const visiveis = encontrados.filter((p) => filtro === 'TODAS' || especialidadeDoProfissional(p) === filtro)
-
-  // Só as especialidades que existem no cadastro, na ordem do enum
   const presentes = (Object.keys(especialidades) as Especialidade[]).filter((e) => todos.some((p) => especialidadeDoProfissional(p) === e))
   const opcoesFiltro = [
     { valor: 'TODAS' as Filtro, rotulo: 'Todas', contagem: encontrados.length },
@@ -90,7 +91,7 @@ export function ListaProfissionais() {
     <Pagina>
       <CabecalhoPagina
         titulo="Profissionais"
-        descricao={`${plural(todos.length, 'profissional da saúde', 'profissionais da saúde')} cadastrados · ${atendendoAgora} atendendo agora`}
+        descricao={`${plural(ativos, 'profissional ativo', 'profissionais ativos')}${todos.length > ativos ? ` e ${plural(todos.length - ativos, 'desativado')}` : ''} · ${atendendoAgora} atendendo agora`}
         acoes={
           <BotaoLink to="/profissionais/novo" variante="primario" icone={<UserPlus />}>
             Novo profissional
@@ -115,7 +116,9 @@ export function ListaProfissionais() {
         <Pilulas rotulo="Filtrar por especialidade" valor={filtro} aoMudar={setFiltro} opcoes={opcoesFiltro} />
       </div>
 
-      {visiveis.length === 0 ? (
+      {!carga.dados ? (
+        <EstadoDaCarga erro={carga.erro} carregando />
+      ) : visiveis.length === 0 ? (
         <Cartao>
           <EstadoVazio
             icone={<SearchX />}
@@ -128,10 +131,10 @@ export function ListaProfissionais() {
         <ul className={s.grade}>
           {visiveis.map((p) => {
             const sit = situacaoHoje(p, agora)
-            const n = consultasHoje(p)
+            const n = consultasHoje(p, doDia)
             return (
               <li key={p.id} className={s.item}>
-                <Link to={`/profissionais/${p.id}`} className={s.cartao}>
+                <Link to={`/profissionais/${p.id}`} className={cn(s.cartao, !p.ativo && s.inativo)}>
                   <div className={s.topo}>
                     <Avatar nome={p.nome} tamanho="lg" />
                     <div className={s.identificacao}>
@@ -169,7 +172,7 @@ export function ListaProfissionais() {
             <tbody>
               {visiveis.map((p) => {
                 const sit = situacaoHoje(p, agora)
-                const n = consultasHoje(p)
+                const n = consultasHoje(p, doDia)
                 return (
                   <Linha key={p.id} para={`/profissionais/${p.id}`}>
                     <Td className={s.colunaPessoa}>

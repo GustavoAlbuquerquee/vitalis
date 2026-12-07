@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { UserX } from 'lucide-react'
-import { Botao, CabecalhoPagina, Campo, Cartao, Entrada, Modal, Pagina, Secao, Selecao, usePrototipo, BotaoSegurar } from '@/ds'
+import { UserCheck, UserX } from 'lucide-react'
+import { Alerta, Botao, BotaoSegurar, CabecalhoPagina, Campo, Cartao, Entrada, Modal, Pagina, Secao, Selecao, useAviso } from '@/ds'
 import { NaoEncontrada } from '@/app/NaoEncontrada'
-import { buscarPaciente, internacaoAtivaDoPaciente, listarPacientes } from '@/api'
+import { CargaDaPagina, ErroApi } from '@/componentes/ErroApi'
+import { api } from '@/api/vitalis'
+import { useAcao, useCarregar } from '@/api/useCarregar'
 import { hoje } from '@/lib/datas'
-import { formatarCep, formatarCpf, formatarTelefone, mascaraCep, mascaraCpf, mascaraTelefone } from '@/lib/formato'
+import { formatarCpf, formatarTelefone, mascaraCep, mascaraCpf, mascaraTelefone, partesDoEndereco } from '@/lib/formato'
 import { ufs } from '@/lib/rotulos'
-import type { UF } from '@/tipos/dominio'
+import type { Paciente, UF } from '@/tipos/dominio'
 import s from './FormularioPaciente.module.css'
 
 interface Dados {
@@ -40,7 +42,6 @@ const vazio: Dados = {
   uf: 'MG',
 }
 
-/** Dígitos verificadores do CPF — o mesmo cálculo que o back-end fará no DTO. */
 function cpfValido(cpf: string): boolean {
   const d = cpf.replace(/\D/g, '')
   if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false
@@ -52,13 +53,12 @@ function cpfValido(cpf: string): boolean {
   return dv(9) === Number(d[9]) && dv(10) === Number(d[10])
 }
 
-function validar(d: Dados, idAtual?: number): Partial<Record<keyof Dados, string>> {
+function validar(d: Dados): Partial<Record<keyof Dados, string>> {
   const e: Partial<Record<keyof Dados, string>> = {}
   if (d.nome.trim().split(/\s+/).length < 2) e.nome = 'Informe nome e sobrenome.'
-  if (!cpfValido(d.cpf)) e.cpf = 'CPF inválido — confira os dígitos.'
-  else if (listarPacientes().some((p) => p.cpf === d.cpf.replace(/\D/g, '') && p.id !== idAtual)) e.cpf = 'Já existe um paciente com este CPF.'
+  if (!cpfValido(d.cpf)) e.cpf = 'CPF inválido: confira os dígitos.'
   if (!d.dataNascimento) e.dataNascimento = 'Informe a data de nascimento.'
-  else if (d.dataNascimento > hoje()) e.dataNascimento = 'A data de nascimento não pode ser futura.'
+  else if (d.dataNascimento >= hoje()) e.dataNascimento = 'A data de nascimento precisa ser anterior a hoje.'
   if (d.telefone.replace(/\D/g, '').length < 10) e.telefone = 'Telefone com DDD.'
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) e.email = 'E-mail em formato inválido.'
   if (d.cep.replace(/\D/g, '').length !== 8) e.cep = 'CEP com 8 dígitos.'
@@ -69,59 +69,103 @@ function validar(d: Dados, idAtual?: number): Partial<Record<keyof Dados, string
   return e
 }
 
+function dadosDoPaciente(p: Paciente): Dados {
+  const endereco = partesDoEndereco(p.endereco)
+  return {
+    nome: p.nome,
+    cpf: formatarCpf(p.cpf),
+    dataNascimento: p.dataNascimento,
+    telefone: formatarTelefone(p.telefone),
+    email: p.email,
+    cep: '',
+    logradouro: endereco.logradouro,
+    numero: endereco.numero,
+    complemento: endereco.complemento,
+    bairro: endereco.bairro,
+    cidade: endereco.cidade,
+    uf: (ufs as readonly string[]).includes(endereco.uf) ? (endereco.uf as UF) : 'MG',
+  }
+}
+
 export function FormularioPaciente() {
   const { id } = useParams()
-  const navegar = useNavigate()
-  const prototipo = usePrototipo()
-  const existente = id ? buscarPaciente(Number(id)) : undefined
+  const carga = useCarregar(async () => {
+    if (!id) return undefined
+    const [paciente, internacoes] = await Promise.all([api.paciente(Number(id)), api.internacoes({ pacienteId: Number(id), status: 'ATIVA' })])
+    return { paciente, internado: internacoes.length > 0 }
+  }, [id])
 
-  const [dados, setDados] = useState<Dados>(() =>
-    existente
-      ? {
-          nome: existente.nome,
-          cpf: formatarCpf(existente.cpf),
-          dataNascimento: existente.dataNascimento,
-          telefone: formatarTelefone(existente.telefone),
-          email: existente.email,
-          cep: formatarCep(existente.endereco.cep),
-          logradouro: existente.endereco.logradouro,
-          numero: existente.endereco.numero,
-          complemento: existente.endereco.complemento ?? '',
-          bairro: existente.endereco.bairro,
-          cidade: existente.endereco.cidade,
-          uf: existente.endereco.uf,
-        }
-      : vazio,
-  )
+  if (!id) return <Formulario />
+  if (carga.erro?.status === 404) return <NaoEncontrada titulo="Paciente não encontrado" voltarPara="/pacientes" voltarRotulo="Voltar aos pacientes" />
+  if (!carga.dados) return <CargaDaPagina erro={carga.erro} />
+  return <Formulario key={`${carga.dados.paciente.id}-${carga.dados.paciente.ativo}`} existente={carga.dados.paciente} internado={carga.dados.internado} recarregar={carga.recarregar} />
+}
+
+function Formulario({ existente, internado = false, recarregar }: { existente?: Paciente; internado?: boolean; recarregar?: () => void }) {
+  const navegar = useNavigate()
+  const avisar = useAviso()
+  const envio = useAcao()
+  const situacao = useAcao()
+  const [dados, setDados] = useState<Dados>(() => (existente ? dadosDoPaciente(existente) : vazio))
   const [erros, setErros] = useState<Partial<Record<keyof Dados, string>>>({})
   const [tentou, setTentou] = useState(false)
   const [desativar, setDesativar] = useState(false)
-
-  if (id && !existente) return <NaoEncontrada titulo="Paciente não encontrado" voltarPara="/pacientes" voltarRotulo="Voltar aos pacientes" />
 
   const campo = <K extends keyof Dados>(k: K, mascara?: (v: string) => string) => ({
     value: dados[k],
     onChange: (e: { target: { value: string } }) => {
       const novo = { ...dados, [k]: mascara ? mascara(e.target.value) : e.target.value }
       setDados(novo)
-      if (tentou) setErros(validar(novo, existente?.id))
+      if (tentou) setErros(validar(novo))
     },
   })
 
   const enviar = (e: FormEvent) => {
     e.preventDefault()
     setTentou(true)
-    const encontrados = validar(dados, existente?.id)
+    const encontrados = validar(dados)
     setErros(encontrados)
     if (Object.keys(encontrados).length) {
       document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
       return
     }
-    prototipo(existente ? 'Cadastro atualizado' : 'Paciente cadastrado')
-    navegar(existente ? `/pacientes/${existente.id}` : '/pacientes')
+    const corpo = {
+      nome: dados.nome.trim(),
+      cpf: dados.cpf,
+      dataNascimento: dados.dataNascimento,
+      telefone: dados.telefone.replace(/\D/g, ''),
+      email: dados.email.trim(),
+      endereco: {
+        logradouro: dados.logradouro.trim(),
+        numero: dados.numero.trim(),
+        complemento: dados.complemento.trim() || undefined,
+        bairro: dados.bairro.trim(),
+        cidade: dados.cidade.trim(),
+        uf: dados.uf,
+        cep: dados.cep,
+      },
+    }
+    envio.executar(async () => {
+      const salvo = existente ? await api.atualizarPaciente(existente.id, corpo) : await api.cadastrarPaciente(corpo)
+      avisar({ titulo: existente ? 'Cadastro atualizado' : 'Paciente cadastrado', descricao: `${salvo.nome}, gravado pela API.` })
+      navegar(`/pacientes/${salvo.id}`)
+    })
   }
 
-  const internado = existente && internacaoAtivaDoPaciente(existente.id)
+  const confirmarDesativacao = () =>
+    situacao.executar(async () => {
+      await api.desativarPaciente(existente!.id)
+      setDesativar(false)
+      avisar({ titulo: 'Paciente desativado', descricao: 'O cadastro saiu das listas. O histórico continua preservado.' })
+      navegar('/pacientes')
+    })
+
+  const reativar = () =>
+    situacao.executar(async () => {
+      await api.reativarPaciente(existente!.id)
+      avisar({ titulo: 'Paciente reativado', descricao: 'O cadastro voltou às buscas e pode ser agendado.' })
+      recarregar?.()
+    })
 
   return (
     <Pagina estreita>
@@ -133,6 +177,12 @@ export function FormularioPaciente() {
         titulo={existente ? 'Editar cadastro' : 'Novo paciente'}
         descricao="Campos marcados com * são obrigatórios."
       />
+
+      {existente && !existente.ativo && (
+        <Alerta tom="warn" titulo="Cadastro desativado" className={s.aviso}>
+          Este paciente não aparece nas buscas e não pode ser agendado. Use Reativar, no fim da página, para devolvê-lo ao cadastro.
+        </Alerta>
+      )}
 
       <form onSubmit={enviar} noValidate>
         <Cartao className={s.cartao}>
@@ -157,7 +207,7 @@ export function FormularioPaciente() {
             </Campo>
           </Secao>
 
-          <Secao titulo="Endereço">
+          <Secao titulo="Endereço" descricao={existente ? 'A API devolve o endereço já formatado e sem o CEP: confira os campos e informe o CEP de novo para salvar.' : undefined}>
             <Campo rotulo="CEP" obrigatorio erro={erros.cep} colunas={2}>
               {(p) => <Entrada {...p} {...campo('cep', mascaraCep)} mono inputMode="numeric" placeholder="00000-000" autoComplete="postal-code" />}
             </Campo>
@@ -188,11 +238,13 @@ export function FormularioPaciente() {
           </Secao>
         </Cartao>
 
+        <ErroApi erro={envio.erro} className={s.erroEnvio} />
+
         <div className={s.acoes}>
           <Botao variante="fantasma" onClick={() => navegar(-1)}>
             Cancelar
           </Botao>
-          <Botao type="submit" variante="primario">
+          <Botao type="submit" variante="primario" carregando={envio.enviando}>
             {existente ? 'Salvar alterações' : 'Cadastrar paciente'}
           </Botao>
         </div>
@@ -210,32 +262,38 @@ export function FormularioPaciente() {
         </Cartao>
       )}
 
+      {existente && !existente.ativo && (
+        <Cartao className={s.perigo}>
+          <div>
+            <p className={s.perigoTitulo}>Reativar paciente</p>
+            <p className={s.perigoTexto}>O cadastro volta às buscas e pode receber consultas e internações.</p>
+            <ErroApi erro={situacao.erro} className={s.erroEnvio} />
+          </div>
+          <Botao variante="primario" icone={<UserCheck />} onClick={reativar} carregando={situacao.enviando}>
+            Reativar
+          </Botao>
+        </Cartao>
+      )}
+
       <Modal
         aberto={desativar}
         aoFechar={() => setDesativar(false)}
         titulo={`Desativar ${existente?.nome.split(' ')[0]}?`}
-        descricao="O paciente deixa de aparecer nas buscas e não pode ser agendado. Consultas, internações e registros clínicos continuam no histórico."
+        descricao="O paciente deixa de aparecer nas buscas e não pode ser agendado. Consultas e internações continuam no histórico."
         largura="sm"
         rodape={
           <>
             <Botao variante="fantasma" onClick={() => setDesativar(false)}>
               Cancelar
             </Botao>
-            <BotaoSegurar
-              disabled={Boolean(internado)}
-              feito="Paciente desativado"
-              aoConfirmar={() => {
-                setDesativar(false)
-                prototipo('Paciente desativado')
-                navegar('/pacientes')
-              }}
-            >
+            <BotaoSegurar key={situacao.falhas} disabled={internado || situacao.enviando} feito="Paciente desativado" aoConfirmar={confirmarDesativacao}>
               Segure para desativar
             </BotaoSegurar>
           </>
         }
       >
         {internado && <p className={s.avisoInternado}>Este paciente está internado. Registre a alta antes de desativar o cadastro.</p>}
+        <ErroApi erro={situacao.erro} />
       </Modal>
     </Pagina>
   )

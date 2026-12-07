@@ -139,13 +139,6 @@
 
 .enderecoBairro { color: var(--ink-2); }
 
-.cep {
-  font-family: var(--fonte-mono);
-  font-size: var(--fs-sm);
-  line-height: var(--lh-sm);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-3);
-}
 
 /* ───────── Linha de evento (visão geral) ───────── */
 .evento {
@@ -277,26 +270,3 @@
   color: var(--ink-2);
 }
 
-.registros { border-top: 1px solid var(--line); }
-
-.alternar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 8px 16px;
-  font-size: var(--fs-sm);
-  line-height: var(--lh-sm);
-  font-weight: 500;
-  color: var(--ink-2);
-}
-.alternar:hover { color: var(--ink); }
-
-.seta {
-  width: 16px;
-  height: 16px;
-  transition: transform 150ms;
-}
-.setaAberta { transform: rotate(180deg); }
-
-.registrosCorpo { padding: 4px 16px 16px; }

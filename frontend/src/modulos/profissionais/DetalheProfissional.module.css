@@ -345,7 +345,15 @@
   color: var(--brand-ink);
 }
 
-/* ───────── Modal: nova janela ───────── */
+.aviso { margin-bottom: 16px; }
+
+.consequencias {
+  padding-left: 16px;
+  list-style: disc;
+}
+.consequencias > li + li { margin-top: 2px; }
+
+/* ───────── Modais ───────── */
 .formulario {
   display: flex;
   flex-direction: column;

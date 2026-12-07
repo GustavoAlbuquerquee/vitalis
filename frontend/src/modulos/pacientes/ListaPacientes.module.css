@@ -16,6 +16,8 @@
 
 .colunaPaciente { min-width: 240px; }
 
+.pessoa { max-width: 280px; }
+
 .direita { text-align: right; }
 .secundario { color: var(--ink-2); }
 

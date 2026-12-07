@@ -109,6 +109,7 @@
   transition: border-color 150ms;
 }
 .cartao:hover { border-color: var(--line-strong); }
+.inativo { opacity: 0.6; }
 
 .topo {
   display: flex;
