@@ -88,6 +88,22 @@ class ProfissionalServiceTest {
         assertEquals(71L, service.listarEncaminhamentos(clinicoId).get(0).getPacienteId());
     }
 
+    @Test
+    void encaminhamentoDePacienteInexistenteEhRecusado() {
+        Long clinicoId = service.cadastrar(
+                profissional(TipoProfissional.CLINICO_GERAL, "CRM-MG 7", null)).getId();
+        EncaminhamentoRequest encaminhamento = new EncaminhamentoRequest();
+        encaminhamento.setPacienteId(72L);
+        encaminhamento.setEspecialidade(Especialidade.NEUROLOGIA);
+        encaminhamento.setMotivo("Cefaleia persistente");
+
+        RecursoNaoEncontradoException erro = assertThrows(RecursoNaoEncontradoException.class,
+                () -> service.encaminhar(clinicoId, encaminhamento));
+
+        assertEquals("RECURSO_NAO_ENCONTRADO", erro.getCodigo());
+        assertTrue(service.listarEncaminhamentos(clinicoId).isEmpty());
+    }
+
     private Paciente paciente(Long id) {
         if (id != 71L) {
             throw new RecursoNaoEncontradoException("Paciente", id);

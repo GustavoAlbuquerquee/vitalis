@@ -170,4 +170,22 @@ class ComplementosApiTest {
         mvc.perform(delete("/profissionais/{id}", 999999)).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.codigo").value("RECURSO_NAO_ENCONTRADO"));
     }
+
+    @Test
+    void encaminhamentoExigePacienteCadastrado() throws Exception {
+        long paciente = paciente("Paciente Encaminhado", "02654235114");
+        long clinico = profissional("CLINICO_GERAL", "CMP-CG-3", null);
+        ObjectNode encaminhamento = mapper.createObjectNode().put("pacienteId", 999999)
+                .put("especialidade", "CARDIOLOGIA").put("motivo", "Sopro cardíaco");
+
+        postar("/profissionais/" + clinico + "/encaminhamentos", encaminhamento)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.codigo").value("RECURSO_NAO_ENCONTRADO"))
+                .andExpect(jsonPath("$.mensagem", containsString("Paciente")));
+        postar("/profissionais/" + clinico + "/encaminhamentos", encaminhamento.put("pacienteId", paciente))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.pacienteId").value(paciente));
+        mvc.perform(get("/profissionais/{id}/encaminhamentos", clinico)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+    }
 }
