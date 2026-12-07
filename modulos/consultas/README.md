@@ -10,6 +10,9 @@ Implementa as issues #8, #9 e #10 sobre a base compartilhada da #6.
 - Consulta reúne motivo e ciclo de seis estados; Atendimento reúne paciente,
   profissional, observações, criação e o único algoritmo de conflito.
 - EstadoTransicionavel e Transicoes são compartilhados em comum.model.
+- Consulta declara getPesoPrioridade(), iniciar(momento) e concluir(observacoes,
+  momento); AtendimentoEmergencia sobrescreve os três. Assim o ConsultaService
+  ordena a fila e registra início e conclusão sem testar o tipo com instanceof.
 
 ## Estados
 
@@ -23,6 +26,10 @@ Implementa as issues #8, #9 e #10 sobre a base compartilhada da #6.
 A emergência confirma a presença na chegada; a API projeta essa espera como
 AGUARDANDO e permite iniciar diretamente. Prioridade maior vem primeiro, seguida
 por chegada mais antiga e ID menor em empate exato. Cancelar preserva o registro.
+
+O paciente tem no máximo uma emergência aberta (AGUARDANDO ou EM_ATENDIMENTO).
+A segunda é recusada com AtendimentoIndisponivelException (409); o critério é o
+Predicate ConsultaService.EMERGENCIA_EM_ABERTO.
 
 ## API e integração
 

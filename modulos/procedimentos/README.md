@@ -19,7 +19,10 @@ stateDiagram-v2
 ```
 
 `concluir()` exige estado `EM_ANDAMENTO` no próprio modelo, não apenas no
-controller. A consulta de procedimentos associados a um cirurgião é exposta
+controller. A tabela de transições fica em `StatusProcedimento`, que implementa
+`EstadoTransicionavel` como `StatusConsulta`; o modelo pergunta
+`status.permite(destino)` e transição recusada responde `409`
+(`TRANSICAO_INVALIDA`). A consulta de procedimentos associados a um cirurgião é exposta
 por `GET /api/v1/profissionais/{id}/procedimentos-cirurgicos`.
 O cadastro e o início validam conflitos com consultas e procedimentos na agenda
 compartilhada, sem reservar horário para internações.

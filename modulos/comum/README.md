@@ -16,6 +16,7 @@ Fornecer a base compartilhada: hierarquia de exceções, formato padrão de resp
 | `DadosInvalidosException` | Falha de validação de campos |
 | `ErroResponse` | Formato único de erro devolvido pela API |
 | `GlobalExceptionHandler` | Converte exceção em resposta HTTP, em um só lugar |
+| `AgendaService` | Agenda compartilhada: conflitos entre atendimentos e `profissionalLivre(id, inicio, fim)` |
 | `Endereco` | Objeto de valor reutilizável |
 | `UF` | Enumeração das unidades federativas |
 
@@ -40,10 +41,13 @@ classDiagram
     RegraDeNegocioException <|-- QuartoSemVagasException
     RegraDeNegocioException <|-- PacienteJaInternadoException
     RegraDeNegocioException <|-- TransicaoInvalidaException
+    RegraDeNegocioException <|-- TipoQuartoIncompativelException
+    RegraDeNegocioException <|-- QuartoOcupadoException
 ```
 
-As regras de negócio, incluindo `TransicaoInvalidaException`, retornam `409 Conflict`. `DadosInvalidosException` retorna `400`
-e `RecursoNaoEncontradoException` retorna `404`.
+As regras de negócio, incluindo `TransicaoInvalidaException` e `QuartoOcupadoException`, retornam `409 Conflict`. `DadosInvalidosException` retorna `400`
+e `RecursoNaoEncontradoException` retorna `404`. `ProfissionalIncompativelException`,
+`TipoQuartoIncompativelException` e `AltaInvalidaException` retornam `422`.
 
 ## Dependências
 

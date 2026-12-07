@@ -16,6 +16,7 @@ flowchart LR
     IND["indicadores"]
     COM["comum"]
 
+    PRO --> PAC
     CON --> PAC
     CON --> PRO
     INT --> PAC
@@ -43,7 +44,7 @@ flowchart LR
 |---|---|---|
 | [`comum`](comum) | Exceções, respostas de erro, validações e tipos compartilhados | — |
 | [`pacientes`](pacientes) | Cadastro de pacientes | `comum` |
-| [`profissionais`](profissionais) | Cadastro de profissionais e disponibilidade | `comum` |
+| [`profissionais`](profissionais) | Cadastro de profissionais, disponibilidade e encaminhamentos | `pacientes`, `comum` |
 | [`procedimentos`](procedimentos) | Procedimentos cirúrgicos e seu ciclo de vida | `profissionais`, `comum` |
 | [`quartos`](quartos) | Leitos, capacidade e ocupação | `comum` |
 | [`consultas`](consultas) | Agendamento e ciclo de vida das consultas | `pacientes`, `profissionais`, `comum` |
