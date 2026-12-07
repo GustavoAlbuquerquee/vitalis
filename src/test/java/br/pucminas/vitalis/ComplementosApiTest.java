@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -158,6 +159,29 @@ class ComplementosApiTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("TRANSICAO_INVALIDA"));
         mvc.perform(patch("/internacoes/{id}/cancelamento", 999999)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void internacaoAtivaDevolveFimNuloEAAltaPreencheOFim() throws Exception {
+        long paciente = paciente("Paciente Fim Aberto", "52601815906");
+        long clinico = profissional("CLINICO_GERAL", "CMP-CG-4", null);
+        long quarto = criar("/quartos", quarto("CMP-203", 1, "APARTAMENTO"));
+        long internacao = criar("/internacoes", internacao(paciente, clinico, quarto));
+
+        mvc.perform(get("/internacoes").param("pacienteId", String.valueOf(paciente)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("ATIVA"))
+                .andExpect(jsonPath("$[0].inicio").value("2030-01-01T08:00:00"))
+                .andExpect(jsonPath("$[0].fim").value(nullValue()))
+                .andExpect(jsonPath("$[0].fimEfetivo").doesNotExist());
+        mvc.perform(get("/internacoes/{id}", internacao)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.fim").value(nullValue()));
+
+        mvc.perform(patch("/internacoes/{id}/alta", internacao).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"dataEfetivaAlta\":\"2030-01-03T10:00:00\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fim").value("2030-01-03T10:00:00"))
+                .andExpect(jsonPath("$.dataEfetivaAlta").value("2030-01-03T10:00:00"));
     }
 
     @Test
