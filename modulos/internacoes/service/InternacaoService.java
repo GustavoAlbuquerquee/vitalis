@@ -15,6 +15,7 @@ import br.pucminas.vitalis.internacoes.model.StatusInternacao;
 import br.pucminas.vitalis.internacoes.repository.InternacaoRegistro;
 import br.pucminas.vitalis.internacoes.repository.InternacaoRegistroRepository;
 import br.pucminas.vitalis.pacientes.service.PacienteAtendimentoService;
+import br.pucminas.vitalis.pacientes.service.PacienteInternacaoService;
 import br.pucminas.vitalis.profissionais.service.ProfissionalService;
 import br.pucminas.vitalis.quartos.model.Quarto;
 import br.pucminas.vitalis.quartos.service.QuartoService;
@@ -34,7 +35,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 @Service
-public class InternacaoService implements FonteAgenda {
+public class InternacaoService implements FonteAgenda, PacienteInternacaoService {
 
     public static final Comparator<Internacao> MAIS_RECENTES_PRIMEIRO =
             Comparator.comparing(Internacao::getDataEntrada).reversed().thenComparing(Internacao::getId);
@@ -72,11 +73,14 @@ public class InternacaoService implements FonteAgenda {
                 .forEach(this::restaurar);
     }
 
+    @Override
+    public boolean possuiInternacaoAtiva(Long pacienteId) {
+        return internacoes.values().stream()
+                .anyMatch(i -> i.getPacienteId().equals(pacienteId) && i.getStatus() == StatusInternacao.ATIVA);
+    }
+
     public synchronized Internacao internar(InternacaoRequest request) {
-        boolean pacienteInternado = internacoes.values().stream()
-                .anyMatch(i -> i.getPacienteId().equals(request.getPacienteId())
-                        && i.getStatus() == StatusInternacao.ATIVA);
-        if (pacienteInternado) {
+        if (possuiInternacaoAtiva(request.getPacienteId())) {
             throw new PacienteJaInternadoException(String.valueOf(request.getPacienteId()));
         }
         Quarto quarto = quartoService.buscarEntidade(request.getQuartoId());

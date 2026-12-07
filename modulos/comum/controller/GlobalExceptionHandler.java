@@ -4,6 +4,7 @@ import br.pucminas.vitalis.comum.dto.ErroResponse;
 import br.pucminas.vitalis.comum.service.AtendimentoIndisponivelException;
 import br.pucminas.vitalis.comum.service.DadosInvalidosException;
 import br.pucminas.vitalis.comum.service.HospitalException;
+import br.pucminas.vitalis.comum.service.PacienteComInternacaoAtivaException;
 import br.pucminas.vitalis.comum.service.ProfissionalIncompativelException;
 import br.pucminas.vitalis.comum.service.QuartoSemVagasException;
 import br.pucminas.vitalis.comum.service.TipoQuartoIncompativelException;
@@ -69,6 +70,13 @@ public class GlobalExceptionHandler {
         return resposta(HttpStatus.UNPROCESSABLE_ENTITY, exception.getCodigo(), exception.getMessage(), request,
                 Collections.singletonList("Ajuste a capacidade ao limite do tipo " + exception.getTipo()
                         + " ou escolha outro tipo de quarto"));
+    }
+
+    @ExceptionHandler(PacienteComInternacaoAtivaException.class)
+    public ResponseEntity<ErroResponse> tratarPacienteComInternacaoAtiva(
+            PacienteComInternacaoAtivaException exception, HttpServletRequest request) {
+        return resposta(HttpStatus.CONFLICT, exception.getCodigo(), exception.getMessage(), request,
+                Collections.singletonList("Registre a alta ou o cancelamento da internação ativa antes de desativar o paciente"));
     }
 
     @ExceptionHandler(BindException.class)
