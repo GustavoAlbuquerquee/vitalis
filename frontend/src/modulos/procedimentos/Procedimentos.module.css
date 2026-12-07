@@ -1,0 +1,45 @@
+.grade {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 1024px) {
+  .duas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.pilha {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.acoesLinha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lista {
+  padding-left: 16px;
+  list-style: disc;
+}
+.lista > li + li { margin-top: 2px; }
+
+.mono {
+  font-family: var(--fonte-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.secundario {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  font-family: var(--fonte-sans, inherit);
+}

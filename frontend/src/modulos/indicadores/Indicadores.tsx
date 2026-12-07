@@ -4,10 +4,9 @@ import { CabecalhoCartao, CabecalhoPagina, Campo, Cartao, CorpoCartao, Entrada, 
 import { api } from '@/api/vitalis'
 import { useCarregar } from '@/api/useCarregar'
 import { ErroApi } from '@/componentes/ErroApi'
-import { situacaoQuarto } from '@/lib/rotulos'
-import type { SituacaoQuarto } from '@/tipos/dominio'
-import { modalidades } from './rotulos'
-import s from './Operacao.module.css'
+import { modalidades, situacaoQuarto } from '@/lib/rotulos'
+import type { ModalidadeAtendimento, SituacaoQuarto } from '@/tipos/dominio'
+import s from './Indicadores.module.css'
 
 export function Indicadores() {
   const [periodo, setPeriodo] = useState({ inicio: '', fim: '' })
@@ -19,8 +18,8 @@ export function Indicadores() {
     <Pagina>
       <CabecalhoPagina
         titulo="Indicadores gerenciais"
-        descricao="Contagens feitas no servidor com Predicate, Function e Collectors.groupingBy."
-        migalhas={[{ rotulo: 'Operação' }, { rotulo: 'Indicadores' }]}
+        descricao="Contagens calculadas pela API em GET /indicadores, com o período opcional."
+        migalhas={[{ rotulo: 'Gestão' }, { rotulo: 'Indicadores' }]}
         acoes={
           <div className={s.acoes}>
             <Campo rotulo="Início do período">
@@ -45,7 +44,7 @@ export function Indicadores() {
           <CorpoCartao className={s.pilha}>
             {Object.entries(dados?.atendimentosPorModalidade ?? {}).map(([modalidade, quantidade]) => (
               <div key={modalidade} className={s.linhaBarra}>
-                <span>{modalidades[modalidade] ?? modalidade}</span>
+                <span>{modalidades[modalidade as ModalidadeAtendimento] ?? modalidade}</span>
                 <div className={s.barra} role="img" aria-label={`${quantidade} de ${totalModalidades}`}>
                   <div className={s.barraValor} style={{ width: `${totalModalidades ? (quantidade / totalModalidades) * 100 : 0}%` }} />
                 </div>
@@ -86,7 +85,7 @@ export function Indicadores() {
           <tbody>
             {Object.entries(dados?.ocupacaoQuartos.porSituacao ?? {}).map(([chave, quantidade]) => (
               <tr key={chave}>
-                <Td>{situacaoQuarto[chave as SituacaoQuarto].rotulo}</Td>
+                <Td>{situacaoQuarto[chave as SituacaoQuarto]?.rotulo ?? chave}</Td>
                 <Td className={s.mono}>{quantidade}</Td>
               </tr>
             ))}

@@ -17,13 +17,10 @@ import { NovaInternacao } from '@/modulos/internacoes/NovaInternacao'
 import { MapaQuartos } from '@/modulos/quartos/MapaQuartos'
 import { DetalheQuarto } from '@/modulos/quartos/DetalheQuarto'
 import { DesignSystem } from '@/modulos/design-system/DesignSystem'
-import { Agendamentos } from '@/modulos/operacao/Agendamentos'
-import { GestaoInternacoes } from '@/modulos/operacao/GestaoInternacoes'
-import { Filtros } from '@/modulos/operacao/Filtros'
-import { Indicadores } from '@/modulos/operacao/Indicadores'
-import { Cadastros } from '@/modulos/operacao/Cadastros'
+import { Procedimentos } from '@/modulos/procedimentos/Procedimentos'
+import { Atendimentos } from '@/modulos/atendimentos/Atendimentos'
+import { Indicadores } from '@/modulos/indicadores/Indicadores'
 
-/** Uma rota por recurso de docs/api.md, com os mesmos nomes. */
 const rotas: RouteObject[] = [
   {
     element: <Layout />,
@@ -51,11 +48,9 @@ const rotas: RouteObject[] = [
       { path: 'quartos', element: <MapaQuartos /> },
       { path: 'quartos/:id', element: <DetalheQuarto /> },
 
-      { path: 'operacao/agendamentos', element: <Agendamentos /> },
-      { path: 'operacao/internacoes', element: <GestaoInternacoes /> },
-      { path: 'operacao/filtros', element: <Filtros /> },
-      { path: 'operacao/indicadores', element: <Indicadores /> },
-      { path: 'operacao/cadastros', element: <Cadastros /> },
+      { path: 'procedimentos', element: <Procedimentos /> },
+      { path: 'atendimentos', element: <Atendimentos /> },
+      { path: 'indicadores', element: <Indicadores /> },
 
       { path: 'design-system', element: <DesignSystem /> },
       { path: '*', element: <NaoEncontrada /> },
@@ -63,5 +58,4 @@ const rotas: RouteObject[] = [
   },
 ]
 
-// O build de publicação (npm run build:artefato) roda num endereço que o app não controla: usa rotas com #
 export const roteador = import.meta.env.MODE === 'artefato' ? createHashRouter(rotas) : createBrowserRouter(rotas)

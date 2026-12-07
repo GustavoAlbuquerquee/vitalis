@@ -3,16 +3,14 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import {
   BarChart3,
   BedDouble,
-  CalendarCheck,
   CalendarDays,
-  ClipboardList,
   Filter,
-  Hospital,
   DoorOpen,
   LayoutGrid,
   Menu,
   Moon,
   Palette,
+  Scissors,
   Search,
   Stethoscope,
   Sun,
@@ -23,7 +21,9 @@ import { Avatar, BotaoIcone } from '@/ds'
 import { cn } from '@/lib/cn'
 import { hoje } from '@/lib/datas'
 import { formatarDataLonga, diaDaSemana } from '@/lib/formato'
-import { listarConsultas, listarInternacoes } from '@/api'
+import { api } from '@/api/vitalis'
+import { EVENTO_DADOS_ALTERADOS } from '@/api/http'
+import { consultaEmAberto } from '@/dominio/regras'
 import { Logo } from './Logo'
 import s from './Layout.module.css'
 import { useTema } from './tema'
@@ -36,26 +36,53 @@ interface ItemMenu {
   fim?: boolean
 }
 
-function grupos(): { titulo?: string; itens: ItemMenu[] }[] {
-  const consultasHoje = listarConsultas({ data: hoje(), status: 'AGENDADA' }).length
-  const ativas = listarInternacoes({ status: 'ATIVA' }).length
+interface Contadores {
+  consultasHoje?: number
+  internacoesAtivas?: number
+}
+
+function useContadores(): Contadores {
+  const local = useLocation()
+  const [contadores, setContadores] = useState<Contadores>({})
+  const [versao, setVersao] = useState(0)
+
+  useEffect(() => {
+    const atualizar = () => setVersao((v) => v + 1)
+    window.addEventListener(EVENTO_DADOS_ALTERADOS, atualizar)
+    return () => window.removeEventListener(EVENTO_DADOS_ALTERADOS, atualizar)
+  }, [])
+
+  useEffect(() => {
+    let ativo = true
+    Promise.all([api.consultas({ data: hoje() }), api.internacoes({ status: 'ATIVA' })])
+      .then(([consultas, internacoes]) => {
+        if (ativo) setContadores({ consultasHoje: consultas.filter((c) => consultaEmAberto(c.status)).length, internacoesAtivas: internacoes.length })
+      })
+      .catch(() => ativo && setContadores({}))
+    return () => {
+      ativo = false
+    }
+  }, [local.pathname, versao])
+
+  return contadores
+}
+
+function grupos({ consultasHoje, internacoesAtivas }: Contadores): { titulo?: string; itens: ItemMenu[] }[] {
   return [
     { itens: [{ para: '/', rotulo: 'Painel', icone: <LayoutGrid />, fim: true }] },
     {
       titulo: 'Atendimento',
       itens: [
         { para: '/consultas', rotulo: 'Agenda', icone: <CalendarDays />, contagem: consultasHoje },
-        { para: '/internacoes', rotulo: 'Internações', icone: <BedDouble />, contagem: ativas },
+        { para: '/internacoes', rotulo: 'Internações', icone: <BedDouble />, contagem: internacoesAtivas },
+        { para: '/procedimentos', rotulo: 'Cirurgias', icone: <Scissors /> },
       ],
     },
     {
-      titulo: 'Operação (API)',
+      titulo: 'Gestão',
       itens: [
-        { para: '/operacao/agendamentos', rotulo: 'Agendamentos', icone: <CalendarCheck /> },
-        { para: '/operacao/internacoes', rotulo: 'Internações e alta', icone: <Hospital /> },
-        { para: '/operacao/filtros', rotulo: 'Consultas e filtros', icone: <Filter /> },
-        { para: '/operacao/indicadores', rotulo: 'Indicadores', icone: <BarChart3 /> },
-        { para: '/operacao/cadastros', rotulo: 'Cadastros', icone: <ClipboardList /> },
+        { para: '/atendimentos', rotulo: 'Atendimentos', icone: <Filter /> },
+        { para: '/indicadores', rotulo: 'Indicadores', icone: <BarChart3 /> },
       ],
     },
     {
@@ -69,10 +96,10 @@ function grupos(): { titulo?: string; itens: ItemMenu[] }[] {
   ]
 }
 
-function Navegacao({ aoNavegar }: { aoNavegar?: () => void }) {
+function Navegacao({ aoNavegar, contadores }: { aoNavegar?: () => void; contadores: Contadores }) {
   return (
     <nav aria-label="Principal" className={s.nav}>
-      {grupos().map((g, i) => (
+      {grupos(contadores).map((g, i) => (
         <div key={i}>
           {g.titulo && <p className={s.grupoTitulo}>{g.titulo}</p>}
           <ul className={s.itens}>
@@ -147,6 +174,7 @@ export function Layout() {
   const [menuAberto, setMenuAberto] = useState(false)
   const { tema, alternar } = useTema()
   const local = useLocation()
+  const contadores = useContadores()
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -158,7 +186,6 @@ export function Layout() {
         href="#conteudo"
         className={s.pular}
         onClick={(e) => {
-          // Com rotas por hash, "#conteudo" viraria uma rota: move o foco direto
           e.preventDefault()
           document.getElementById('conteudo')?.focus()
         }}
@@ -166,16 +193,14 @@ export function Layout() {
         Pular para o conteúdo
       </a>
 
-      {/* Menu lateral fixo — desktop */}
       <aside className={s.lateral}>
         <div className={s.marcaLateral}>
           <Logo />
         </div>
-        <Navegacao />
+        <Navegacao contadores={contadores} />
         <Usuario />
       </aside>
 
-      {/* Gaveta — mobile */}
       {menuAberto && (
         <div className={s.gaveta}>
           <div className={s.gavetaFundo} onClick={() => setMenuAberto(false)} aria-hidden />
@@ -186,7 +211,7 @@ export function Layout() {
                 <X />
               </BotaoIcone>
             </div>
-            <Navegacao aoNavegar={() => setMenuAberto(false)} />
+            <Navegacao aoNavegar={() => setMenuAberto(false)} contadores={contadores} />
             <Usuario />
           </aside>
         </div>
