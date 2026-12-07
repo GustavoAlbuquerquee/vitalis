@@ -6,6 +6,7 @@ import type {
   DadosPaciente,
   DadosProfissional,
   DadosQuarto,
+  EnderecoApi,
   InternacaoApi,
   NovaConsulta,
   NovaInternacao,
@@ -22,6 +23,7 @@ import type {
   Consulta,
   Disponibilidade,
   Encaminhamento,
+  Endereco,
   Especialidade,
   EspecialidadeClinica,
   HistoricoInternacao,
@@ -46,8 +48,21 @@ export const paraApi = (valor: string) => (valor.length === 16 ? `${valor}:00` :
 const semTitulo = (nome: string) => nome.replace(/^(Dra?\.|Enf\.|Ft\.)\s+/, '')
 const porNome = <T extends { nome: string }>(a: T, b: T) => semTitulo(a.nome).localeCompare(semTitulo(b.nome), 'pt-BR')
 
+function endereco(e: EnderecoApi | null | undefined): Endereco | null {
+  if (!e) return null
+  return {
+    logradouro: e.logradouro,
+    numero: e.numero,
+    complemento: e.complemento ?? undefined,
+    bairro: e.bairro,
+    cidade: e.cidade,
+    uf: e.uf,
+    cep: e.cep,
+  }
+}
+
 function paciente(p: PacienteApi): Paciente {
-  return { ...p, endereco: p.endereco ?? '' }
+  return { ...p, endereco: p.endereco ?? '', enderecoCompleto: endereco(p.enderecoCompleto) }
 }
 
 function pacienteAninhado(p: PacienteAninhadoApi): Paciente {
@@ -61,6 +76,7 @@ function pacienteAninhado(p: PacienteAninhadoApi): Paciente {
     email: p.email,
     ativo: p.ativo,
     endereco: p.endereco?.enderecoFormatado ?? '',
+    enderecoCompleto: endereco(p.endereco),
   }
 }
 

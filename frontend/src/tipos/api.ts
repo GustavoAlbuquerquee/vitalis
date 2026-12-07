@@ -20,6 +20,16 @@ export interface Pagina<T> {
   totalDePaginas: number
 }
 
+export interface EnderecoApi {
+  logradouro: string
+  numero: string
+  complemento: string | null
+  bairro: string
+  cidade: string
+  uf: UF
+  cep: string
+}
+
 export interface PacienteApi {
   id: number
   nome: string
@@ -29,6 +39,7 @@ export interface PacienteApi {
   telefone: string
   email: string
   endereco: string | null
+  enderecoCompleto: EnderecoApi | null
   ativo: boolean
 }
 
@@ -41,7 +52,7 @@ export interface PacienteAninhadoApi {
   telefone: string
   email: string
   ativo: boolean
-  endereco: { enderecoFormatado: string } | null
+  endereco: (EnderecoApi & { enderecoFormatado: string }) | null
 }
 
 export interface ProfissionalApi {

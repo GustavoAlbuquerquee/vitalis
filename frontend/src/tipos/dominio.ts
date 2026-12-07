@@ -44,6 +44,7 @@ export interface Paciente {
   telefone: string
   email: string
   endereco: string
+  enderecoCompleto: Endereco | null
   ativo: boolean
 }
 

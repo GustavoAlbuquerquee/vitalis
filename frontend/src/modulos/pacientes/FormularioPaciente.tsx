@@ -70,17 +70,17 @@ function validar(d: Dados): Partial<Record<keyof Dados, string>> {
 }
 
 function dadosDoPaciente(p: Paciente): Dados {
-  const endereco = partesDoEndereco(p.endereco)
+  const endereco = p.enderecoCompleto ?? { ...partesDoEndereco(p.endereco), cep: '' }
   return {
     nome: p.nome,
     cpf: formatarCpf(p.cpf),
     dataNascimento: p.dataNascimento,
     telefone: formatarTelefone(p.telefone),
     email: p.email,
-    cep: '',
+    cep: mascaraCep(endereco.cep),
     logradouro: endereco.logradouro,
     numero: endereco.numero,
-    complemento: endereco.complemento,
+    complemento: endereco.complemento ?? '',
     bairro: endereco.bairro,
     cidade: endereco.cidade,
     uf: (ufs as readonly string[]).includes(endereco.uf) ? (endereco.uf as UF) : 'MG',
@@ -207,7 +207,7 @@ function Formulario({ existente, internado = false, recarregar }: { existente?: 
             </Campo>
           </Secao>
 
-          <Secao titulo="Endereço" descricao={existente ? 'A API devolve o endereço já formatado e sem o CEP: confira os campos e informe o CEP de novo para salvar.' : undefined}>
+          <Secao titulo="Endereço" descricao={existente && !existente.enderecoCompleto ? 'Este cadastro não tem o endereço completo: confira os campos e informe o CEP para salvar.' : undefined}>
             <Campo rotulo="CEP" obrigatorio erro={erros.cep} colunas={2}>
               {(p) => <Entrada {...p} {...campo('cep', mascaraCep)} mono inputMode="numeric" placeholder="00000-000" autoComplete="postal-code" />}
             </Campo>
