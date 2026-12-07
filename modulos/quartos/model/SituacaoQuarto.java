@@ -4,5 +4,6 @@ public enum SituacaoQuarto {
     DISPONIVEL,
     OCUPADO,
     MANUTENCAO,
-    INTERDITADO
+    INTERDITADO,
+    DESATIVADO
 }

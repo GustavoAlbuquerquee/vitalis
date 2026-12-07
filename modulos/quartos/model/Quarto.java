@@ -1,5 +1,6 @@
 package br.pucminas.vitalis.quartos.model;
 
+import br.pucminas.vitalis.comum.service.QuartoOcupadoException;
 import br.pucminas.vitalis.comum.service.QuartoSemVagasException;
 import br.pucminas.vitalis.comum.service.QuartoIndisponivelException;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -11,22 +12,27 @@ import java.util.Set;
 public class Quarto {
 
     private Long id;
-    private final String numero;
-    private final int andar;
-    private final int capacidadeMaxima;
-    private final TipoQuarto tipo;
+    private String numero;
+    private int andar;
+    private int capacidadeMaxima;
+    private TipoQuarto tipo;
     private SituacaoQuarto bloqueio;
+    private boolean ativo = true;
     private final Set<Long> internacoesAtivas = new HashSet<>();
 
     public Quarto(Long id, String numero, int andar, int capacidadeMaxima, TipoQuarto tipo) {
-        if (numero == null || numero.trim().isEmpty() || capacidadeMaxima < 1 || tipo == null) {
-            throw new IllegalArgumentException("Número, capacidade positiva e tipo são obrigatórios");
-        }
+        validarDados(numero, capacidadeMaxima, tipo);
         this.id = id;
         this.numero = numero;
         this.andar = andar;
         this.capacidadeMaxima = capacidadeMaxima;
         this.tipo = tipo;
+    }
+
+    private static void validarDados(String numero, int capacidadeMaxima, TipoQuarto tipo) {
+        if (numero == null || numero.trim().isEmpty() || capacidadeMaxima < 1 || tipo == null) {
+            throw new IllegalArgumentException("Número, capacidade positiva e tipo são obrigatórios");
+        }
     }
 
     public Long getId() {
@@ -57,15 +63,22 @@ public class Quarto {
         return bloqueio;
     }
 
+    public synchronized boolean isAtivo() {
+        return ativo;
+    }
+
     public synchronized int getOcupacaoAtual() {
         return internacoesAtivas.size();
     }
 
     public synchronized int getVagasDisponiveis() {
-        return bloqueio == null ? capacidadeMaxima - getOcupacaoAtual() : 0;
+        return ativo && bloqueio == null ? capacidadeMaxima - getOcupacaoAtual() : 0;
     }
 
     public synchronized SituacaoQuarto getSituacao() {
+        if (!ativo) {
+            return SituacaoQuarto.DESATIVADO;
+        }
         if (bloqueio != null) {
             return bloqueio;
         }
@@ -79,12 +92,12 @@ public class Quarto {
     }
 
     public synchronized boolean estaDisponivel() {
-        return bloqueio == null && getOcupacaoAtual() < capacidadeMaxima;
+        return ativo && bloqueio == null && getOcupacaoAtual() < capacidadeMaxima;
     }
 
     public synchronized void ocupar(Long internacaoId) {
         if (!estaDisponivel()) {
-            if (bloqueio != null) {
+            if (!ativo || bloqueio != null) {
                 throw new QuartoIndisponivelException(numero);
             }
             throw new QuartoSemVagasException(numero, capacidadeMaxima);
@@ -109,5 +122,25 @@ public class Quarto {
             throw new QuartoIndisponivelException(numero);
         }
         bloqueio = novoBloqueio;
+    }
+
+    public synchronized void redefinir(String numero, int andar, int capacidadeMaxima, TipoQuarto tipo) {
+        exigirDesocupado();
+        validarDados(numero, capacidadeMaxima, tipo);
+        this.numero = numero;
+        this.andar = andar;
+        this.capacidadeMaxima = capacidadeMaxima;
+        this.tipo = tipo;
+    }
+
+    public synchronized void desativar() {
+        exigirDesocupado();
+        ativo = false;
+    }
+
+    private void exigirDesocupado() {
+        if (!internacoesAtivas.isEmpty()) {
+            throw new QuartoOcupadoException(numero);
+        }
     }
 }
