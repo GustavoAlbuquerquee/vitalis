@@ -166,7 +166,7 @@ public final class Cenario {
         request.setNumero(numero);
         request.setAndar(1);
         request.setCapacidadeMaxima(capacidade);
-        request.setTipo(TipoQuarto.ENFERMARIA);
+        request.setTipo(capacidade == 1 ? TipoQuarto.APARTAMENTO : TipoQuarto.ENFERMARIA);
         return quartos.cadastrar(request);
     }
 

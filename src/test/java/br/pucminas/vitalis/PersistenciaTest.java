@@ -121,7 +121,7 @@ class PersistenciaTest {
         assertEquals(SituacaoQuarto.DISPONIVEL, quartosAposAlta.buscar(quarto.getId()).getSituacao());
         assertEquals(0, quartosAposAlta.buscar(quarto.getId()).getOcupacaoAtual());
 
-        Quarto novo = quartosAposAlta.cadastrar(requisicaoQuarto("PERSIST-NOVO", 1));
+        Quarto novo = quartosAposAlta.cadastrar(requisicaoQuarto("PERSIST-NOVO", 2));
         assertTrue(novo.getId() > quarto.getId());
     }
 

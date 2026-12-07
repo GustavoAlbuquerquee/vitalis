@@ -6,6 +6,7 @@ import br.pucminas.vitalis.comum.service.DadosInvalidosException;
 import br.pucminas.vitalis.comum.service.HospitalException;
 import br.pucminas.vitalis.comum.service.ProfissionalIncompativelException;
 import br.pucminas.vitalis.comum.service.QuartoSemVagasException;
+import br.pucminas.vitalis.comum.service.TipoQuartoIncompativelException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -58,6 +59,14 @@ public class GlobalExceptionHandler {
             QuartoSemVagasException exception, HttpServletRequest request) {
         return resposta(HttpStatus.CONFLICT, exception.getCodigo(), exception.getMessage(), request,
                 Collections.singletonList("Consulte GET /quartos/disponiveis para escolher um quarto com vaga"));
+    }
+
+    @ExceptionHandler(TipoQuartoIncompativelException.class)
+    public ResponseEntity<ErroResponse> tratarTipoQuartoIncompativel(
+            TipoQuartoIncompativelException exception, HttpServletRequest request) {
+        return resposta(HttpStatus.UNPROCESSABLE_ENTITY, exception.getCodigo(), exception.getMessage(), request,
+                Collections.singletonList("Ajuste a capacidade ao limite do tipo " + exception.getTipo()
+                        + " ou escolha outro tipo de quarto"));
     }
 
     @ExceptionHandler(BindException.class)

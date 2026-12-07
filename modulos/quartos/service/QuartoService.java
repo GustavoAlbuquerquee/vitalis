@@ -54,11 +54,8 @@ public class QuartoService {
     }
 
     public synchronized Quarto cadastrar(QuartoRequest request) {
-        boolean numeroExiste = quartos.values().stream()
-                .anyMatch(q -> q.getNumero().equalsIgnoreCase(request.getNumero().trim()));
-        if (numeroExiste) {
-            throw new NumeroQuartoDuplicadoException(request.getNumero());
-        }
+        validarNumeroUnico(request.getNumero(), null);
+        request.getTipo().validarCapacidade(request.getCapacidadeMaxima());
         Quarto quarto = new Quarto(ids.incrementAndGet(), request.getNumero().trim(),
                 request.getAndar(), request.getCapacidadeMaxima(), request.getTipo());
         quartos.put(quarto.getId(), quarto);
@@ -121,5 +118,14 @@ public class QuartoService {
 
     private void persistir(Quarto quarto) {
         armazem.salvar(QuartoRegistro.de(quarto));
+    }
+
+    private void validarNumeroUnico(String numero, Long idIgnorado) {
+        String procurado = numero.trim();
+        boolean numeroExiste = quartos.values().stream()
+                .anyMatch(q -> !q.getId().equals(idIgnorado) && q.getNumero().equalsIgnoreCase(procurado));
+        if (numeroExiste) {
+            throw new NumeroQuartoDuplicadoException(numero);
+        }
     }
 }

@@ -80,7 +80,7 @@ public class DadosIniciais implements ApplicationRunner {
         quarto("101", 1, 3, TipoQuarto.ENFERMARIA);
         quarto("102", 1, 2, TipoQuarto.ENFERMARIA);
         Long apartamento = quarto("201", 2, 1, TipoQuarto.APARTAMENTO);
-        quarto("301", 3, 2, TipoQuarto.UTI);
+        quarto("301", 3, 1, TipoQuarto.UTI);
         Long isolamento = quarto("302", 3, 1, TipoQuarto.ISOLAMENTO);
         quartos.atualizarBloqueio(isolamento, SituacaoQuarto.MANUTENCAO);
 
