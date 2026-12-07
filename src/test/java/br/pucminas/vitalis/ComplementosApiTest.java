@@ -227,6 +227,30 @@ class ComplementosApiTest {
     }
 
     @Test
+    void putDeProfissionalSemOCampoAtivoMantemADesativacao() throws Exception {
+        long profissional = profissional("CLINICO_GERAL", "CMP-CG-6", null);
+        ObjectNode edicao = mapper.createObjectNode().put("tipo", "CLINICO_GERAL").put("nome", "Profissional Editado")
+                .put("registroProfissional", "CMP-CG-6").put("telefone", "31999999999")
+                .put("email", "cmpcg6@teste.com");
+        mvc.perform(delete("/profissionais/{id}", profissional)).andExpect(status().isNoContent());
+
+        colocar("/profissionais/" + profissional, edicao)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nome").value("Profissional Editado"))
+                .andExpect(jsonPath("$.ativo").value(false));
+        colocar("/profissionais/" + profissional, edicao.putNull("ativo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ativo").value(false));
+        colocar("/profissionais/" + profissional, edicao.put("ativo", true))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ativo").value(true));
+        colocar("/profissionais/" + profissional, edicao.put("ativo", "talvez"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/profissionais/{id}", profissional)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.ativo").value(true));
+    }
+
+    @Test
     void encaminhamentoExigePacienteCadastrado() throws Exception {
         long paciente = paciente("Paciente Encaminhado", "02654235114");
         long clinico = profissional("CLINICO_GERAL", "CMP-CG-3", null);
