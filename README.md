@@ -18,6 +18,7 @@
 ## Índice
 
 - [Sobre o projeto](#-sobre-o-projeto)
+- [Entregas por sprint](#-entregas-por-sprint)
 - [O problema](#-o-problema)
 - [Arquitetura](#-arquitetura)
 - [Os módulos](#-os-módulos)
@@ -38,6 +39,18 @@
 O projeto é o trabalho prático da disciplina **Programação Modular** do curso de Bacharelado em Engenharia de Software da **PUC Minas**. O foco não é entregar telas bonitas: é entregar um sistema cuja estrutura interna se sustente: módulos com fronteiras claras, responsabilidades que não vazam de uma camada para outra e regras de negócio que moram em um único lugar.
 
 > **Sprint 3 concluída.** O sistema está integrado de ponta a ponta: o front-end chama a API REST, e a API grava no banco H2 em arquivo. Esta sprint trouxe o controle de disponibilidade (profissional, paciente e sala cirúrgica), a compatibilidade entre especialidade e profissional, o controle de vagas e o histórico de internações, filtros e indicadores gerenciais com interfaces funcionais, três exceções personalizadas e 151 testes JUnit. Veja [como executar](#-como-executar).
+
+---
+
+## 📦 Entregas por sprint
+
+O estado do repositório em cada prazo está marcado com uma tag do git.
+
+| Sprint | O que o enunciado pede | Onde está | Estado entregue |
+|---|---|---|---|
+| **1** | Telas sem funcionalidade, diagrama de classes e cartões CRC | [frontend](frontend), [diagrama da Sprint 1](https://github.com/GustavoAlbuquerquee/vitalis/blob/sprint-1/docs/diagrama-de-classes.md), [cartões CRC](docs/sprint-1/cartoes-crc.md) | [`sprint-1`](https://github.com/GustavoAlbuquerquee/vitalis/tree/sprint-1), 05/10/2026 |
+| **2** | Diagrama atualizado, classes de domínio, endpoints `/pacientes`, `/profissionais`, `/consultas`, `/internacoes` e `/quartos` e regras de negócio | [diagrama de classes](docs/diagrama-de-classes.md), [módulos](modulos), [API](docs/api.md), [regras](docs/regras-de-negocio.md) | [`sprint-2`](https://github.com/GustavoAlbuquerquee/vitalis/tree/sprint-2), 09/11/2026 |
+| **3** | Disponibilidade, internações, filtros e indicadores com interfaces funcionais, exceções personalizadas, testes JUnit e integração entre front-end, API e banco | [regras](docs/regras-de-negocio.md), [testes](src/test), [front-end](frontend) | [`sprint-3`](https://github.com/GustavoAlbuquerquee/vitalis/tree/sprint-3), 06/12/2026 |
 
 ---
 
@@ -118,46 +131,54 @@ Essa separação é o que permite trocar o banco de dados sem reescrever uma lin
 
 ## 🧩 Os módulos
 
-Sete módulos, cada um dono de um pedaço do hospital.
+Nove módulos, cada um dono de um pedaço do hospital.
 
 ```mermaid
 flowchart LR
     PAC["pacientes"]
     PRO["profissionais"]
     CON["consultas"]
+    CIR["procedimentos"]
     INT["internacoes"]
     QUA["quartos"]
     HIS["historico"]
+    IND["indicadores"]
     COM["comum"]
 
+    PRO --> PAC
     CON --> PAC
     CON --> PRO
+    CIR --> PAC
+    CIR --> PRO
     INT --> PAC
     INT --> PRO
     INT --> QUA
     HIS --> PAC
-    HIS --> CON
-    HIS --> INT
+    IND --> CON
+    IND --> HIS
+    IND --> QUA
 
     PAC --> COM
     PRO --> COM
     CON --> COM
+    CIR --> COM
     INT --> COM
     QUA --> COM
     HIS --> COM
+    IND --> COM
 ```
 
 | Módulo | Responsabilidade | Depende de |
 |---|---|---|
-| [`comum`](modulos/comum) | Exceções, respostas de erro, validações e tipos compartilhados | nenhum |
+| [`comum`](modulos/comum) | Base de atendimentos, agenda compartilhada, exceções, respostas de erro e validações | nenhum |
 | [`pacientes`](modulos/pacientes) | Cadastro de pacientes, endereço, dados de contato | `comum` |
-| [`profissionais`](modulos/profissionais) | Cadastro de profissionais, especialidades e janelas de disponibilidade | `comum` |
-| [`consultas`](modulos/consultas) | Agendamento, reagendamento, realização e cancelamento de consultas | `pacientes`, `profissionais` |
-| [`internacoes`](modulos/internacoes) | Entrada, transferência e alta de pacientes internados | `pacientes`, `profissionais`, `quartos` |
-| [`quartos`](modulos/quartos) | Leitos, andares, capacidade e situação de ocupação | `comum` |
-| [`historico`](modulos/historico) | Consolidação do histórico médico do paciente | `pacientes`, `consultas`, `internacoes` |
-| [`procedimentos`](modulos/procedimentos) | Procedimentos cirúrgicos, sala reservada e duração | `pacientes`, `profissionais` |
-| [`indicadores`](modulos/indicadores) | Indicadores gerenciais: consultas no período, atendimentos por modalidade e por profissional, ocupação dos quartos | `historico`, `quartos` |
+| [`profissionais`](modulos/profissionais) | Cadastro de profissionais, especialidades, janelas de disponibilidade e encaminhamentos | `comum`, `pacientes` |
+| [`consultas`](modulos/consultas) | Agendamento, confirmação, atendimento e cancelamento de consultas; fila de emergência | `comum`, `pacientes`, `profissionais` |
+| [`internacoes`](modulos/internacoes) | Entrada, transferência, alta e cancelamento de internações | `comum`, `pacientes`, `profissionais`, `quartos` |
+| [`quartos`](modulos/quartos) | Leitos, andares, capacidade por tipo, situação de ocupação e desativação | `comum` |
+| [`historico`](modulos/historico) | Histórico de atendimentos do paciente, montado a partir da agenda | `comum`, `pacientes` |
+| [`procedimentos`](modulos/procedimentos) | Procedimentos cirúrgicos, sala reservada e duração | `comum`, `pacientes`, `profissionais` |
+| [`indicadores`](modulos/indicadores) | Indicadores gerenciais: consultas no período, atendimentos por modalidade e por profissional, ocupação dos quartos | `comum`, `consultas`, `historico`, `quartos` |
 
 **Sem dependência cíclica.** O grafo acima é acíclico por construção: se um módulo precisa "voltar", a lógica está no módulo errado.
 
@@ -165,74 +186,84 @@ flowchart LR
 
 ## 📐 Modelo de domínio
 
-Duas abstrações sustentam o modelo inteiro:
-
 ```mermaid
+%%{init: {"htmlLabels": false}}%%
 classDiagram
     direction TB
     class Pessoa {
         <<abstract>>
-        #String nome
-        #String telefone
-        #String email
-        +getIdentificacaoPrincipal() String
+        -String nome
+        -String telefone
+        -String email
+        -boolean ativo
+        +getIdentificacaoPrincipal()* String
     }
     class Paciente {
         -String cpf
         -LocalDate dataNascimento
         -Endereco endereco
         +getIdade() int
-        +estaInternado() boolean
     }
     class ProfissionalSaude {
-        -String registroProfissional
-        -Especialidade especialidade
-        +possuiConflito(Atendimento a) boolean
-    }
-    class Atendimento {
         <<abstract>>
-        #Paciente paciente
-        #ProfissionalSaude profissional
-        +getInicio() LocalDateTime
-        +getFim() LocalDateTime
+        -String registroProfissional
+        -List~Disponibilidade~ disponibilidades
+        +atuaNaArea(Especialidade area) boolean
+    }
+    class Atendimento~P, R~ {
+        <<abstract>>
+        -P paciente
+        -R profissional
+        +getInicio()* LocalDateTime
+        +getFim()* LocalDateTime
+        +validarCondicoes()* void
         +conflitaCom(Atendimento outro) boolean
     }
     class Consulta {
-        -LocalDate data
-        -LocalTime horario
+        <<abstract>>
         -String motivo
         -StatusConsulta status
     }
+    class ProcedimentoCirurgico {
+        -String salaCirurgica
+        -StatusProcedimento status
+    }
     class Internacao {
-        -Quarto quarto
+        -Long quartoId
         -LocalDateTime dataEntrada
-        -LocalDate dataPrevistaAlta
         -StatusInternacao status
     }
     class Quarto {
         -String numero
-        -int andar
         -int capacidadeMaxima
-        -SituacaoQuarto situacao
+        -TipoQuarto tipo
+        -boolean ativo
+        +getSituacao() SituacaoQuarto
         +estaDisponivel() boolean
     }
 
     Pessoa <|-- Paciente
     Pessoa <|-- ProfissionalSaude
-    Atendimento <|-- Consulta
-    Atendimento <|-- Internacao
+    ProfissionalSaude <|-- ClinicoGeral
+    ProfissionalSaude <|-- Especialista
+    ProfissionalSaude <|-- Cirurgiao
+    Atendimento <|-- Consulta : P = Paciente, R = ProfissionalSaude
+    Atendimento <|-- ProcedimentoCirurgico : P = Paciente, R = Cirurgiao
+    Atendimento <|-- Internacao : P = Paciente, R = ProfissionalSaude
+    Consulta <|-- ConsultaAgendada
+    ConsultaAgendada <|-- ConsultaRotina
+    ConsultaAgendada <|-- ConsultaEspecializada
+    Consulta <|-- AtendimentoEmergencia
 
-    Paciente "1" o-- "0..*" Consulta
-    Paciente "1" o-- "0..*" Internacao
-    ProfissionalSaude "1" o-- "0..*" Consulta
-    ProfissionalSaude "1" o-- "0..*" Internacao
-    Quarto "1" o-- "0..*" Internacao
+    Atendimento "0..*" --> "1" Pessoa : paciente
+    Atendimento "0..*" --> "1" Pessoa : profissional
+    Internacao "0..*" ..> "1" Quarto : quartoId
 ```
 
-`Atendimento` é abstrata para compartilhar referências tipadas de paciente e
-profissional e a comparação de intervalos. Consultas e procedimentos cirúrgicos
-usam a agenda horária comum; internações também herdam a base, mas não ocupam um
-horário de agenda.
+`Atendimento` é abstrata e genérica: fica em `comum` sem depender de pacientes
+nem de profissionais, e cada subclasse fixa os tipos (o procedimento só aceita
+`Cirurgiao`). Consultas agendadas e procedimentos ocupam a agenda horária comum;
+emergências e internações herdam a base, mas não ocupam horário de agenda.
 
 O diagrama de classes e as regras de negócio estão em
 **[docs/diagrama-de-classes.md](docs/diagrama-de-classes.md)**, com a versão
@@ -259,8 +290,14 @@ renderizada em [docs/diagramas/diagrama-classes.html](docs/diagramas/diagrama-cl
 | **RN13** | Um paciente não pode ter dois atendimentos simultâneos | `comum` (`AgendaService`) |
 | **RN14** | Uma sala cirúrgica não recebe dois procedimentos no mesmo período | `procedimentos` |
 | **RN15** | Internação respeita as vagas, a alta libera o leito e o histórico fica guardado | `internacoes` · `quartos` |
+| **RN16** | A capacidade do quarto respeita a faixa de leitos do seu tipo | `quartos` |
+| **RN17** | Quarto com internação ativa não é editado nem desativado | `quartos` |
+| **RN18** | Um paciente tem no máximo uma emergência aberta | `consultas` |
+| **RN19** | Cancelar uma internação ativa libera a vaga e preserva o registro | `internacoes` |
+| **RN20** | Profissional desativado não recebe novos atendimentos | `profissionais` |
+| **RN21** | Encaminhamento só para paciente cadastrado | `profissionais` · `pacientes` |
 
-As regras da Sprint 3 lançam exceções personalizadas: `AtendimentoIndisponivelException` (409), `ProfissionalIncompativelException` (422) e `QuartoSemVagasException` (409).
+As regras a partir da Sprint 3 lançam exceções personalizadas, entre elas `AtendimentoIndisponivelException` (409), `ProfissionalIncompativelException` (422), `QuartoSemVagasException` (409), `TipoQuartoIncompativelException` (422) e `QuartoOcupadoException` (409).
 
 Nenhuma dessas regras é opcional e nenhuma é implementada duas vezes. Detalhamento completo em [docs/regras-de-negocio.md](docs/regras-de-negocio.md).
 
@@ -282,7 +319,9 @@ vitalis/
 │   ├── consultas/
 │   ├── internacoes/
 │   ├── quartos/
-│   └── historico/
+│   ├── historico/
+│   ├── procedimentos/
+│   └── indicadores/
 │
 ├── docs/                     # a documentação que sustenta as decisões
 │   ├── arquitetura.md
@@ -293,15 +332,13 @@ vitalis/
 │   ├── glossario.md
 │   ├── diagrama-de-classes.md
 │   ├── diagramas/            # fontes Mermaid, PlantUML e a versão renderizada
-│   └── decisoes/             # ADRs: por que cada escolha foi feita
+│   ├── decisoes/             # ADRs: por que cada escolha foi feita
+│   └── sprint-1/             # cartões CRC da modelagem
 │
 ├── frontend/                 # interface web: React + TypeScript + CSS Modules
 │   └── src/modulos/          # uma pasta por módulo, espelhando modulos/
 │
-├── testes/
-│   ├── unitarios/            # regras de negócio isoladas
-│   ├── integracao/           # módulo + banco
-│   └── e2e/                  # fluxo completo pela API
+├── src/test/                 # testes JUnit: regras, serviços, API e persistência
 │
 └── .github/                  # templates de issue e pull request
 ```
@@ -316,10 +353,11 @@ Cada diretório de módulo tem seu próprio `README.md` com responsabilidade, en
 |---|---|
 | [Arquitetura](docs/arquitetura.md) | Como o sistema é dividido e por quê |
 | [Requisitos](docs/requisitos.md) | O que o sistema precisa fazer |
-| [Regras de negócio](docs/regras-de-negocio.md) | As sete regras, detalhadas e rastreadas |
-| [Diagrama de classes](docs/diagrama-de-classes.md) | Domínio, camadas e exceções |
+| [Regras de negócio](docs/regras-de-negocio.md) | As 21 regras (RN1 a RN21), detalhadas e rastreadas |
+| [Diagrama de classes](docs/diagrama-de-classes.md) | Domínio, camadas, exceções, máquinas de estado e persistência |
+| [Cartões CRC](docs/sprint-1/cartoes-crc.md) | Classes, responsabilidades e colaborações da modelagem da Sprint 1 |
 | [Modelo de dados](docs/modelo-de-dados.md) | Como o domínio vira tabelas ou documentos |
-| [API](docs/api.md) | Os endpoints previstos, recurso por recurso |
+| [API](docs/api.md) | Os endpoints, recurso por recurso |
 | [Glossário](docs/glossario.md) | O vocabulário do hospital, sem ambiguidade |
 | [Design system](docs/design-system.md) | Tokens, componentes e regras da interface |
 | [Front-end](frontend/README.md) | Como rodar a interface e como ela se liga à API |
