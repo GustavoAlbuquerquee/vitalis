@@ -161,10 +161,13 @@ encaminhamento e profissional de outra categoria não consegue fazê-lo.
 `ProcedimentoCirurgico` exige `Cirurgiao`, mantém observações pré e
 pós-operatórias separadas, e guarda horários previsto e efetivo em campos
 distintos. A transição `AGENDADO → CONCLUIDO` é proibida no próprio modelo.
-Cancelamento só é permitido em `AGENDADO` ou `EM_ANDAMENTO`.
+Cancelamento só é permitido em `AGENDADO` ou `EM_ANDAMENTO`. A tabela de
+transições fica em `StatusProcedimento`, que implementa `EstadoTransicionavel`
+como `StatusConsulta`; transição recusada responde `409` (`TRANSICAO_INVALIDA`).
 
 **Cenário de teste:** tentar concluir um procedimento agendado lança
-`TransicaoInvalidaException` e não altera seu estado.
+`TransicaoInvalidaException` e não altera seu estado. `StatusProcedimentoTest`
+cobre as 16 combinações de origem e destino.
 
 ---
 
@@ -172,12 +175,14 @@ Cancelamento só é permitido em `AGENDADO` ou `EM_ANDAMENTO`.
 
 **Dono:** [`quartos`](../modulos/quartos) e [`internacoes`](../modulos/internacoes)
 
-A entrada e a alta alteram juntas a internação e a ocupação do quarto. O tipo
-do quarto é apenas informativo e não altera a capacidade; decisão registrada
-no [ADR 0008](decisoes/0008-regra-tipo-quarto-informativo.md).
+A entrada, a alta e o cancelamento alteram juntos a internação e a ocupação do
+quarto. O tipo do quarto limita a capacidade aceita (RN16, decisão registrada no
+[ADR 0010](decisoes/0010-regras-de-capacidade-por-tipo-de-quarto.md), que
+substitui o ADR 0008). Quarto desativado aparece com situação `DESATIVADO`, sem
+vagas, e recusa novas internações.
 
 **Cenário de teste:** capacidade 2 recusa a terceira internação; uma alta libera
-uma vaga; manutenção ou interdição recusam novas internações.
+uma vaga; manutenção, interdição ou desativação recusam novas internações.
 
 ---
 
@@ -210,7 +215,8 @@ procedimentos.
 
 Consultas agendadas e procedimentos do mesmo paciente não podem se sobrepor,
 mesmo com profissionais diferentes. Emergências e internações não ocupam a
-agenda horária e por isso não entram na comparação.
+agenda horária e por isso não entram na comparação. As emergências têm uma
+regra própria: o paciente não pode ter duas abertas ao mesmo tempo (RN18).
 
 ### RN14: Sala cirúrgica sem dois procedimentos no mesmo período
 
@@ -232,6 +238,104 @@ agendado ou em andamento na mesma sala. Cancelamento libera a sala.
   (`PacienteJaInternadoException`).
 - `GET /internacoes/historico?pacienteId=` devolve entrada, saída e quarto de
   cada internação, inclusive as encerradas.
+- O cancelamento de uma internação `ATIVA` também libera a vaga (RN19).
+
+## Regras posteriores à entrega
+
+### RN16: Capacidade compatível com o tipo do quarto
+
+**Dono:** [`quartos`](../modulos/quartos)
+
+Cada `TipoQuarto` declara a faixa de leitos que admite e a valida em
+`validarCapacidade`:
+
+| Tipo | Leitos aceitos |
+|---|---|
+| `ENFERMARIA` | de 2 a 6 |
+| `APARTAMENTO` | 1 ou 2 |
+| `UTI` | 1 |
+| `ISOLAMENTO` | 1 |
+
+O cadastro (`POST /quartos`) e a edição (`PUT /quartos/{id}`) recusam
+capacidade fora da faixa com `TipoQuartoIncompativelException` (`422`,
+`TIPO_QUARTO_INCOMPATIVEL`). A validação fica no serviço e não na reconstrução
+do quarto: quartos gravados antes da regra continuam sendo carregados do banco
+e só precisam ser enquadrados quando forem editados
+([ADR 0010](decisoes/0010-regras-de-capacidade-por-tipo-de-quarto.md)).
+
+**Cenários de teste:** limites de cada tipo (`TipoQuartoTest`); quarto antigo
+fora da regra restaurado após reiniciar (`PersistenciaTest`); `422` pela API
+(`ComplementosApiTest`).
+
+### RN17: Quarto ocupado não é editado nem desativado
+
+**Dono:** [`quartos`](../modulos/quartos)
+
+`PUT /quartos/{id}` e `DELETE /quartos/{id}` exigem o quarto sem internação
+ativa; caso contrário lançam `QuartoOcupadoException` (`409`,
+`QUARTO_OCUPADO`). A desativação é lógica: o quarto continua acessível pelo id
+e no histórico de internações, mas sai das listagens, das vagas disponíveis e
+dos indicadores de ocupação, e recusa internação ou transferência
+(`QuartoIndisponivelException`). O número de quarto desativado continua
+reservado.
+
+**Cenários de teste:** `EdicaoDesativacaoQuartoTest`, `PersistenciaTest` e
+`ComplementosApiTest`.
+
+### RN18: Uma emergência aberta por paciente
+
+**Dono:** [`consultas`](../modulos/consultas)
+
+`ConsultaService.EMERGENCIA_EM_ABERTO` identifica emergências `AGUARDANDO` ou
+`EM_ATENDIMENTO`. Se o paciente já tem uma, a nova emergência é recusada com
+`AtendimentoIndisponivelException` (`409`, `ATENDIMENTO_INDISPONIVEL`). Depois
+da conclusão ou do cancelamento da anterior, uma nova é aceita.
+
+**Cenários de teste:** `FilaEmergenciaTest` e `EmergenciaApiTest`.
+
+### RN19: Cancelamento de internação libera a vaga
+
+**Dono:** [`internacoes`](../modulos/internacoes)
+
+`PATCH /internacoes/{id}/cancelamento` leva uma internação `ATIVA` a
+`CANCELADA`, registra o momento em `dataEfetivaAlta` e libera o leito. O
+registro é preservado no histórico e, depois de reiniciar a API, não volta a
+ocupar o quarto. Internação com alta, transferida ou já cancelada recusa o
+cancelamento com `TransicaoInvalidaException` (`409`).
+
+**Cenários de teste:** `CancelamentoInternacaoTest`, `PersistenciaTest` e
+`ComplementosApiTest`.
+
+### RN20: Profissional desativado sai da agenda nova
+
+**Dono:** [`profissionais`](../modulos/profissionais)
+
+`DELETE /profissionais/{id}` marca o profissional como inativo sem apagar
+disponibilidades, encaminhamentos nem atendimentos anteriores. Inativo, ele não
+recebe consultas (`PARTICIPANTE_INATIVO`, `409`) nem procedimentos (RN12) e não
+aparece em `GET /profissionais/disponiveis`. Um `PUT` com `ativo: true` o
+reativa.
+
+`GET /profissionais/disponiveis` combina quatro `Predicate`: profissional
+ativo (`ProfissionalCadastroService.ATIVO`), área de atuação (`naArea`, que usa
+`ProfissionalSaude.atuaNaArea`), janela de disponibilidade que contém o período
+(`ProfissionalDisponivelService.atendeEm`) e agenda livre no período
+(`livreNaAgenda`, que consulta o `AgendaService`). Período ausente ou com fim
+antes do início responde `400`.
+
+**Cenários de teste:** `DesativacaoProfissionalTest`,
+`ProfissionaisDisponiveisTest` e `ComplementosApiTest`.
+
+### RN21: Encaminhamento exige paciente cadastrado
+
+**Dono:** [`profissionais`](../modulos/profissionais), consultando
+[`pacientes`](../modulos/pacientes)
+
+`POST /profissionais/{id}/encaminhamentos` busca o paciente antes de registrar
+o encaminhamento. Paciente inexistente responde `404`
+(`RecursoNaoEncontradoException`) e nada é gravado.
+
+**Cenários de teste:** `ProfissionalServiceTest` e `ComplementosApiTest`.
 
 ### Consultas, filtros e indicadores com interfaces funcionais
 
@@ -251,10 +355,12 @@ parâmetros, sem um método por critério. A fila de emergência usa o `Comparat
 | Consultas por profissional | `GET /consultas?profissionalId=` | `Filtros.igual` |
 | Atendimentos por situação | `GET /atendimentos?situacao=`, `GET /consultas?status=` | `Filtros.igual` |
 | Quartos disponíveis | `GET /quartos/disponiveis` | `Quarto::estaDisponivel`, `POR_MAIS_VAGAS` |
+| Quartos ativos | `GET /quartos` | `QuartoService.ATIVO`, `Filtros.igual`, `POR_NUMERO` |
+| Profissionais disponíveis por área | `GET /profissionais/disponiveis` | `ATIVO.and(naArea).and(atendeEm).and(livreNaAgenda)`, `POR_NOME` |
 | Emergência por prioridade | `GET /consultas/emergencias` | `POR_PRIORIDADE` |
 | Consultas realizadas no período | `GET /indicadores/consultas-realizadas` | `IndicadorService.REALIZADA`, `Filtros.entre` |
 | Atendimentos por modalidade | `GET /indicadores/atendimentos-por-modalidade` | `Filtros.contarPor(..., Atendimento::getModalidadeAtendimento)` |
-| Quartos disponíveis e ocupados | `GET /indicadores/ocupacao-quartos` | `Collectors.partitioningBy(Quarto::estaDisponivel)` |
+| Quartos disponíveis e ocupados | `GET /indicadores/ocupacao-quartos` | `QuartoService.ATIVO`, `Collectors.partitioningBy(Quarto::estaDisponivel)` |
 | Atendimentos por profissional | `GET /indicadores/atendimentos-por-profissional` | `Filtros.contarPor(..., profissional)` |
 
 ## Rastreabilidade
@@ -279,7 +385,7 @@ a agenda sem excluir o registro.
 ### Validações das modalidades
 
 - Rotina e especializada exigem que o intervalo inteiro caiba na disponibilidade.
-- Especializada também exige a mesma `Especialidade` do profissional (409).
+- Especializada também exige a mesma `Especialidade` do profissional (422).
 - Paciente e profissional precisam estar ativos em todas as modalidades.
 - Emergência é imediata: não consulta nem reserva a agenda de agendamentos.
 - `AgendaService` reúne as implementações de `FonteAgenda` de cada módulo e usa
@@ -303,6 +409,8 @@ a agenda sem excluir o registro.
 - Início e conclusão registram seus momentos, sem permitir tempos invertidos.
 - A fila inclui apenas os registros do grupo solicitado; a conclusão e o
   cancelamento preservam o registro para consulta.
+- O paciente tem no máximo uma emergência `AGUARDANDO` ou `EM_ATENDIMENTO`
+  (RN18).
 
 | Regra | Módulo dono | Exceção | HTTP |
 |---|---|---|---|
@@ -314,10 +422,16 @@ a agenda sem excluir o registro.
 | RN6 | `historico` | — | — |
 | RN7 | todos | `RegraDeNegocioException` | 409 |
 | RN8 | `profissionais` | `RegistroProfissionalDuplicadoException`, `ConflitoDisponibilidadeException` | 409 |
-| RN9 | `procedimentos` | `TransicaoInvalidaException` | 422 |
+| RN9 | `procedimentos` | `TransicaoInvalidaException` | 409 |
 | RN10 | `quartos`, `internacoes` | `QuartoIndisponivelException`, `QuartoSemVagasException` | 409 |
 | RN11 | `consultas` | `ProfissionalIncompativelException` | 422 |
 | RN12 | `procedimentos`, `profissionais` | `ProfissionalIncompativelException` | 422 |
 | RN13 | `consultas`, `procedimentos` | `AtendimentoIndisponivelException` | 409 |
 | RN14 | `procedimentos` | `AtendimentoIndisponivelException` | 409 |
 | RN15 | `internacoes` | `PacienteJaInternadoException` | 409 |
+| RN16 | `quartos` | `TipoQuartoIncompativelException` | 422 |
+| RN17 | `quartos` | `QuartoOcupadoException` | 409 |
+| RN18 | `consultas` | `AtendimentoIndisponivelException` | 409 |
+| RN19 | `internacoes` | `TransicaoInvalidaException` | 409 |
+| RN20 | `profissionais` | `CondicaoAtendimentoException`, `ProfissionalIncompativelException`, `DadosInvalidosException` | 409, 422, 400 |
+| RN21 | `profissionais`, `pacientes` | `RecursoNaoEncontradoException` | 404 |
