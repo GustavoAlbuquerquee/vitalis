@@ -43,8 +43,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AtendimentoIndisponivelException.class)
     public ResponseEntity<ErroResponse> tratarAtendimentoIndisponivel(
             AtendimentoIndisponivelException exception, HttpServletRequest request) {
-        return resposta(HttpStatus.CONFLICT, exception.getCodigo(), exception.getMessage(), request,
-                Collections.singletonList("Escolha outro horário ou outro recurso para o atendimento"));
+        List<String> detalhes = exception.getDetalhes().isEmpty()
+                ? Collections.singletonList("Escolha outro horário ou outro recurso para o atendimento")
+                : exception.getDetalhes();
+        return resposta(HttpStatus.CONFLICT, exception.getCodigo(), exception.getMessage(), request, detalhes);
     }
 
     @ExceptionHandler(ProfissionalIncompativelException.class)

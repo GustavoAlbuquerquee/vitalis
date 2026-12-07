@@ -159,7 +159,8 @@ public class ConsultaService {
         Predicate<Consulta> doPaciente = Filtros.<Consulta, Long>igual(c -> c.getPaciente().getId(), paciente.getId());
         if (Filtros.contar(repository.listar(), EMERGENCIA_EM_ABERTO.and(doPaciente)) > 0) {
             throw new AtendimentoIndisponivelException(
-                    "O paciente já possui uma emergência aguardando ou em atendimento");
+                    "O paciente já possui uma emergência aguardando ou em atendimento",
+                    "Conclua ou cancele a emergência aberta do paciente antes de registrar outra");
         }
     }
 
