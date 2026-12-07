@@ -56,7 +56,7 @@ public final class Cenario {
         }
         return paciente;
     };
-    public final ProfissionalCadastroService profissionais = new ProfissionalCadastroService();
+    public final ProfissionalCadastroService profissionais = new ProfissionalCadastroService(pacientes);
     public final QuartoService quartos = new QuartoService();
     public final InternacaoService internacoes = new InternacaoService(quartos, pacientes, profissionais);
     public final ConsultaRepositoryMemoria repositorioConsultas = new ConsultaRepositoryMemoria();

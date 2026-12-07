@@ -5,6 +5,7 @@ import br.pucminas.vitalis.comum.service.ConflitoDisponibilidadeException;
 import br.pucminas.vitalis.comum.service.DadosInvalidosException;
 import br.pucminas.vitalis.comum.service.RecursoNaoEncontradoException;
 import br.pucminas.vitalis.comum.service.RegistroProfissionalDuplicadoException;
+import br.pucminas.vitalis.pacientes.service.PacienteAtendimentoService;
 import br.pucminas.vitalis.profissionais.dto.ProfissionalRequest;
 import br.pucminas.vitalis.profissionais.dto.AgendaProfissionalResponse;
 import br.pucminas.vitalis.profissionais.model.Cirurgiao;
@@ -41,18 +42,26 @@ public class ProfissionalCadastroService implements ProfissionalService {
     private final AtomicLong ids = new AtomicLong();
     private final AtomicLong disponibilidadeIds = new AtomicLong();
     private final Armazem<ProfissionalRegistro> armazem;
+    private final PacienteAtendimentoService pacientes;
 
     public ProfissionalCadastroService() {
-        this(Armazem.<ProfissionalRegistro>volatil());
+        this(id -> {
+            throw new RecursoNaoEncontradoException("Paciente", id);
+        });
+    }
+
+    public ProfissionalCadastroService(PacienteAtendimentoService pacientes) {
+        this(Armazem.<ProfissionalRegistro>volatil(), pacientes);
     }
 
     @Autowired
-    public ProfissionalCadastroService(ProfissionalRegistroRepository armazem) {
-        this((Armazem<ProfissionalRegistro>) armazem);
+    public ProfissionalCadastroService(ProfissionalRegistroRepository armazem, PacienteAtendimentoService pacientes) {
+        this((Armazem<ProfissionalRegistro>) armazem, pacientes);
     }
 
-    private ProfissionalCadastroService(Armazem<ProfissionalRegistro> armazem) {
+    private ProfissionalCadastroService(Armazem<ProfissionalRegistro> armazem, PacienteAtendimentoService pacientes) {
         this.armazem = armazem;
+        this.pacientes = pacientes;
         for (ProfissionalRegistro registro : armazem.todos()) {
             ids.accumulateAndGet(registro.getId(), Math::max);
             ProfissionalSaude profissional = registro.paraModelo();
@@ -151,6 +160,7 @@ public class ProfissionalCadastroService implements ProfissionalService {
             throw new DadosInvalidosException("Somente o clínico geral pode encaminhar pacientes",
                     java.util.Collections.singletonList("profissionalId: tipo incompatível"));
         }
+        pacientes.buscarPorId(request.getPacienteId());
         Encaminhamento encaminhamento;
         try {
             encaminhamento = ((ClinicoGeral) profissional).encaminhar(

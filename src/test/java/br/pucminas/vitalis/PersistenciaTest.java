@@ -86,7 +86,8 @@ class PersistenciaTest {
         ProcedimentoCirurgico procedimento = procedimentoIniciado(outroPacienteId, cirurgiaoId, data);
 
         PacienteService pacientesReabertos = new PacienteService(new PacienteRepositoryPersistente(pacientesNoBanco));
-        ProfissionalCadastroService profissionaisReabertos = new ProfissionalCadastroService(profissionaisNoBanco);
+        ProfissionalCadastroService profissionaisReabertos = new ProfissionalCadastroService(profissionaisNoBanco,
+                pacientesReabertos::buscarEntidadePorId);
         QuartoService quartosReabertos = new QuartoService(quartosNoBanco);
         InternacaoService internacoesReabertas = new InternacaoService(quartosReabertos,
                 pacientesReabertos::buscarEntidadePorId, profissionaisReabertos, internacoesNoBanco);

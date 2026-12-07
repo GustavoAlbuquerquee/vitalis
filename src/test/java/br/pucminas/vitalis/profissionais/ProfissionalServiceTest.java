@@ -1,7 +1,9 @@
 package br.pucminas.vitalis.profissionais;
 
 import br.pucminas.vitalis.comum.service.ConflitoDisponibilidadeException;
+import br.pucminas.vitalis.comum.service.RecursoNaoEncontradoException;
 import br.pucminas.vitalis.comum.service.RegistroProfissionalDuplicadoException;
+import br.pucminas.vitalis.pacientes.model.Paciente;
 import br.pucminas.vitalis.profissionais.dto.DisponibilidadeRequest;
 import br.pucminas.vitalis.profissionais.dto.EncaminhamentoRequest;
 import br.pucminas.vitalis.profissionais.dto.ProfissionalRequest;
@@ -21,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ProfissionalServiceTest {
 
-    private final ProfissionalCadastroService service = new ProfissionalCadastroService();
+    private final ProfissionalCadastroService service = new ProfissionalCadastroService(this::paciente);
 
     @Test
     void deveInstanciarCadaCategoriaEFiltrarPorEspecialidade() {
@@ -84,6 +86,13 @@ class ProfissionalServiceTest {
 
         assertEquals(1, service.listarEncaminhamentos(clinicoId).size());
         assertEquals(71L, service.listarEncaminhamentos(clinicoId).get(0).getPacienteId());
+    }
+
+    private Paciente paciente(Long id) {
+        if (id != 71L) {
+            throw new RecursoNaoEncontradoException("Paciente", id);
+        }
+        return new Paciente(id, "Paciente encaminhado", "31999999999", "paciente@vitalis.med.br", "52998224725");
     }
 
     private ProfissionalRequest profissional(TipoProfissional tipo, String registro,
