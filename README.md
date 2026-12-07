@@ -19,11 +19,13 @@
 
 - [Sobre o projeto](#-sobre-o-projeto)
 - [Entregas por sprint](#-entregas-por-sprint)
+- [Telas](#-telas)
 - [O problema](#-o-problema)
 - [Arquitetura](#-arquitetura)
 - [Os módulos](#-os-módulos)
 - [Modelo de domínio](#-modelo-de-domínio)
 - [Regras de negócio](#-regras-de-negócio)
+- [Correções após a entrega](#-correções-após-a-entrega)
 - [Estrutura do repositório](#-estrutura-do-repositório)
 - [Documentação](#-documentação)
 - [Roadmap](#-roadmap)
@@ -38,7 +40,7 @@
 
 O projeto é o trabalho prático da disciplina **Programação Modular** do curso de Bacharelado em Engenharia de Software da **PUC Minas**. O foco não é entregar telas bonitas: é entregar um sistema cuja estrutura interna se sustente: módulos com fronteiras claras, responsabilidades que não vazam de uma camada para outra e regras de negócio que moram em um único lugar.
 
-> **Sprint 3 concluída.** O sistema está integrado de ponta a ponta: o front-end chama a API REST, e a API grava no banco H2 em arquivo. Esta sprint trouxe o controle de disponibilidade (profissional, paciente e sala cirúrgica), a compatibilidade entre especialidade e profissional, o controle de vagas e o histórico de internações, filtros e indicadores gerenciais com interfaces funcionais, três exceções personalizadas e 151 testes JUnit. Veja [como executar](#-como-executar).
+> **Sprint 3 concluída.** O sistema está integrado de ponta a ponta: o front-end chama a API REST, e a API grava no banco H2 em arquivo. Esta sprint trouxe o controle de disponibilidade (profissional, paciente e sala cirúrgica), a compatibilidade entre especialidade e profissional, o controle de vagas e o histórico de internações, filtros e indicadores gerenciais com interfaces funcionais, três exceções personalizadas e 151 testes JUnit. Depois da entrega, uma revisão contra os enunciados levou às [correções após a entrega](#-correções-após-a-entrega): hoje são 232 testes, e todas as telas leem e gravam pela API. Veja [como executar](#-como-executar).
 
 ---
 
@@ -71,7 +73,19 @@ npm run dev
 mvn test
 ```
 
-Na primeira execução, a API cadastra dados de exemplo (pacientes, profissionais e quartos) para a demonstração. Os novos fluxos ficam no grupo "Operação (API)" do menu do front-end, e as rotas estão em [docs/api.md](docs/api.md).
+Na primeira execução, a API cadastra dados de exemplo (pacientes, profissionais e quartos) para a demonstração. Todas as telas do front-end leem e gravam pela API, e as rotas estão em [docs/api.md](docs/api.md).
+
+---
+
+## 🖥 Telas
+
+Todas as telas leem e gravam pela API. Mais capturas em [docs/telas](docs/telas).
+
+| Painel | Detalhe da consulta |
+|---|---|
+| ![Painel](docs/telas/01-painel.png) | ![Detalhe da consulta com as transições válidas](docs/telas/04-detalhe-consulta.png) |
+| **Quarto fora da regra do tipo (422)** | **Internações** |
+| ![Cadastro de quarto recusado pela regra do tipo](docs/telas/08-quarto-capacidade-422.png) | ![Internações](docs/telas/05-internacoes.png) |
 
 ---
 
@@ -296,10 +310,30 @@ renderizada em [docs/diagramas/diagrama-classes.html](docs/diagramas/diagrama-cl
 | **RN19** | Cancelar uma internação ativa libera a vaga e preserva o registro | `internacoes` |
 | **RN20** | Profissional desativado não recebe novos atendimentos | `profissionais` |
 | **RN21** | Encaminhamento só para paciente cadastrado | `profissionais` · `pacientes` |
+| **RN22** | Paciente com internação ativa não é desativado | `pacientes` · `internacoes` |
 
-As regras a partir da Sprint 3 lançam exceções personalizadas, entre elas `AtendimentoIndisponivelException` (409), `ProfissionalIncompativelException` (422), `QuartoSemVagasException` (409), `TipoQuartoIncompativelException` (422) e `QuartoOcupadoException` (409).
+As regras a partir da Sprint 3 lançam exceções personalizadas, entre elas `AtendimentoIndisponivelException` (409), `ProfissionalIncompativelException` (422), `QuartoSemVagasException` (409), `TipoQuartoIncompativelException` (422), `QuartoOcupadoException` (409) e `PacienteComInternacaoAtivaException` (409).
 
 Nenhuma dessas regras é opcional e nenhuma é implementada duas vezes. Detalhamento completo em [docs/regras-de-negocio.md](docs/regras-de-negocio.md).
+
+---
+
+## 🛠 Correções após a entrega
+
+Depois das três entregas, revisamos cada enunciado item por item contra o repositório e encontramos lacunas. As correções abaixo foram feitas em 07/12/2026, depois dos prazos, e estão nos commits da branch `correcoes-pos-entrega`. O estado entregue em cada sprint continua disponível nas tags `sprint-1`, `sprint-2` e `sprint-3` (veja [Entregas por sprint](#-entregas-por-sprint)).
+
+| Sprint | Lacuna encontrada | Correção |
+|---|---|---|
+| 1 | Os cartões CRC, feitos em 05/10, não estavam no repositório | [docs/sprint-1/cartoes-crc.md](docs/sprint-1/cartoes-crc.md), com o .docx original |
+| 2 | O tipo de quarto não tinha regra (o ADR 0008 o tratava como informativo) | Faixa de leitos por tipo no próprio enum `TipoQuarto`, com `TipoQuartoIncompativelException` (RN16, [ADR 0010](docs/decisoes)) |
+| 2 | A busca de profissionais por área não considerava a disponibilidade | `GET /profissionais/disponiveis`, que combina especialidade, janela de atendimento e agenda livre com `Predicate` |
+| 2 | Faltavam operações nos endpoints | Edição e desativação de quarto, desativação de profissional e cancelamento de internação (RN17, RN19 e RN20) |
+| 2 | O diagrama de classes divergia do código | Todos os diagramas refeitos a partir do código e validados ([docs/diagrama-de-classes.md](docs/diagrama-de-classes.md)) |
+| 3 | Parte das telas usava dados de exemplo e não gravava | Todas as telas ligadas à API, com as transições de consulta (confirmar, iniciar, concluir, cancelar e registrar falta) |
+| 3 | O mesmo paciente podia ter duas emergências abertas | Recusa com `AtendimentoIndisponivelException` (RN18) |
+| 3 | Paciente internado podia ser desativado | Recusa com `PacienteComInternacaoAtivaException` (RN22) |
+| 3 | Ajustes vistos ao ligar o front à API | Endereço completo com CEP na resposta do paciente, listagem de pacientes desativados, fim nulo na internação ativa, PUT de profissional sem reativação acidental e mensagens de conflito específicas |
+| 3 | Documentação com status HTTP e contagens desatualizados | `docs/api.md`, `docs/regras-de-negocio.md` e este README corrigidos |
 
 ---
 
@@ -333,7 +367,8 @@ vitalis/
 │   ├── diagrama-de-classes.md
 │   ├── diagramas/            # fontes Mermaid, PlantUML e a versão renderizada
 │   ├── decisoes/             # ADRs: por que cada escolha foi feita
-│   └── sprint-1/             # cartões CRC da modelagem
+│   ├── sprint-1/             # cartões CRC da modelagem
+│   └── telas/                # capturas das telas integradas à API
 │
 ├── frontend/                 # interface web: React + TypeScript + CSS Modules
 │   └── src/modulos/          # uma pasta por módulo, espelhando modulos/
@@ -353,7 +388,7 @@ Cada diretório de módulo tem seu próprio `README.md` com responsabilidade, en
 |---|---|
 | [Arquitetura](docs/arquitetura.md) | Como o sistema é dividido e por quê |
 | [Requisitos](docs/requisitos.md) | O que o sistema precisa fazer |
-| [Regras de negócio](docs/regras-de-negocio.md) | As 21 regras (RN1 a RN21), detalhadas e rastreadas |
+| [Regras de negócio](docs/regras-de-negocio.md) | As 22 regras (RN1 a RN22), detalhadas e rastreadas |
 | [Diagrama de classes](docs/diagrama-de-classes.md) | Domínio, camadas, exceções, máquinas de estado e persistência |
 | [Cartões CRC](docs/sprint-1/cartoes-crc.md) | Classes, responsabilidades e colaborações da modelagem da Sprint 1 |
 | [Modelo de dados](docs/modelo-de-dados.md) | Como o domínio vira tabelas ou documentos |
@@ -368,11 +403,12 @@ Cada diretório de módulo tem seu próprio `README.md` com responsabilidade, en
 ## 🗺 Roadmap
 
 - [x] **Etapa 1: Modelagem.** Domínio, diagrama de classes, regras de negócio, estrutura modular
-- [x] **Interface.** Design system e todas as telas, navegáveis com dados de exemplo ([frontend](frontend))
+- [x] **Interface.** Design system e todas as telas ([frontend](frontend))
 - [x] **Etapa 2: Camadas.** Model e Repository implementados, testes unitários do domínio
 - [x] **Etapa 3: API REST.** Controllers, DTOs, validação de entrada, tratamento de exceções
 - [x] **Etapa 4: Persistência.** Banco H2 em arquivo, testes de persistência ([ADR 0009](docs/decisoes/0009-persistencia-h2-com-registros.md))
 - [x] **Etapa 5: Fechamento (Sprint 3).** Regras de disponibilidade e internação, filtros e indicadores com interfaces funcionais, exceções personalizadas, 151 testes e integração com o front-end
+- [x] **Correções após a entrega (07/12/2026).** Regras por tipo de quarto, novos endpoints, todas as telas ligadas à API, diagramas refeitos a partir do código e 232 testes
 
 ---
 
