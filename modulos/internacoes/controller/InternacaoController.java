@@ -63,6 +63,11 @@ public class InternacaoController {
         return service.registrarAlta(id, request.getDataEfetivaAlta());
     }
 
+    @PatchMapping("/{id}/cancelamento")
+    public Internacao cancelar(@PathVariable Long id) {
+        return service.cancelar(id);
+    }
+
     @PatchMapping("/{id}/transferencia")
     public Internacao transferir(@PathVariable Long id,
                                  @Valid @RequestBody TransferenciaRequest request) {

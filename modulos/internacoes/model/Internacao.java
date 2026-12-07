@@ -79,6 +79,17 @@ public class Internacao extends Atendimento<Paciente, ProfissionalSaude> {
         status = StatusInternacao.TRANSFERIDA;
     }
 
+    public void cancelar(LocalDateTime momento) {
+        if (status != StatusInternacao.ATIVA) {
+            throw new TransicaoInvalidaException("Somente uma internação ativa pode ser cancelada");
+        }
+        if (momento == null) {
+            throw new IllegalArgumentException("O momento do cancelamento é obrigatório");
+        }
+        dataEfetivaAlta = momento.isBefore(dataEntrada) ? dataEntrada : momento;
+        status = StatusInternacao.CANCELADA;
+    }
+
     public Long getPacienteId() { return getPaciente().getId(); }
     public Long getProfissionalId() { return getProfissional().getId(); }
     public Long getQuartoId() { return quartoId; }

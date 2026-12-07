@@ -144,6 +144,23 @@ public class InternacaoService implements FonteAgenda {
         return internacao;
     }
 
+    public synchronized Internacao cancelar(Long id) {
+        Internacao internacao = buscar(id);
+        if (internacao.getStatus() != StatusInternacao.ATIVA) {
+            throw new TransicaoInvalidaException("Somente uma internação ativa pode ser cancelada");
+        }
+        Quarto quarto = quartoService.buscarEntidade(internacao.getQuartoId());
+        synchronized (quarto) {
+            if (!quarto.getInternacoesAtivas().contains(id)) {
+                throw new IllegalStateException("A ocupação do quarto não corresponde à internação ativa");
+            }
+            internacao.cancelar(LocalDateTime.now());
+            quarto.liberar(id);
+        }
+        persistir(internacao);
+        return internacao;
+    }
+
     public synchronized Internacao transferir(Long id, Long novoQuartoId) {
         Internacao internacao = buscar(id);
         if (internacao.getStatus() != StatusInternacao.ATIVA) {
@@ -190,6 +207,8 @@ public class InternacaoService implements FonteAgenda {
                 internacao.registrarAlta(registro.getDataEfetivaAlta());
             } else if (registro.getStatus() == StatusInternacao.TRANSFERIDA) {
                 internacao.registrarTransferencia(registro.getDataEfetivaAlta());
+            } else if (registro.getStatus() == StatusInternacao.CANCELADA) {
+                internacao.cancelar(registro.getDataEfetivaAlta());
             } else {
                 quartoService.buscarEntidade(registro.getQuartoId()).ocupar(registro.getId());
             }
