@@ -79,6 +79,23 @@ class FilaEmergenciaTest {
         return service(14).listar(null, null, LocalDate.of(2030, 1, 1), situacao, ModalidadeConsulta.EMERGENCIA);
     }
 
+    @Test void recusaNovaEmergenciaEnquantoAAnteriorDoPacienteEstaAberta() {
+        long aguardando = criar(8, PrioridadeEmergencia.ALTA, 50L);
+        AtendimentoIndisponivelException erro = assertThrows(AtendimentoIndisponivelException.class,
+                () -> criar(9, PrioridadeEmergencia.CRITICA, 50L));
+        assertEquals("ATENDIMENTO_INDISPONIVEL", erro.getCodigo());
+        service(10).iniciar(aguardando);
+        assertThrows(AtendimentoIndisponivelException.class, () -> criar(10, PrioridadeEmergencia.BAIXA, 50L));
+        assertEquals(1, service(10).listar(null, 50L, null, null, ModalidadeConsulta.EMERGENCIA).size());
+
+        assertDoesNotThrow(() -> criar(10, PrioridadeEmergencia.BAIXA, 51L));
+        service(11).concluir(aguardando, "Avaliado");
+        long nova = criar(12, PrioridadeEmergencia.MODERADA, 50L);
+        service(12).cancelar(nova);
+        assertDoesNotThrow(() -> criar(13, PrioridadeEmergencia.ALTA, 50L));
+        assertEquals(3, service(13).listar(null, 50L, null, null, ModalidadeConsulta.EMERGENCIA).size());
+    }
+
     @Test void rejeitaPrioridadeAusenteETemposInvertidosSemAlterarEstado() {
         assertThrows(DadosInvalidosException.class, () -> criar(8, null));
         long id = criar(10, PrioridadeEmergencia.ALTA);
