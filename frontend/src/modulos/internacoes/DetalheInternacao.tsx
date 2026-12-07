@@ -1,12 +1,12 @@
 import { useCallback, useId, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
-import { ArrowLeftRight, ArrowRight, ClipboardList, DoorOpen, History, LogOut, Plus, Stethoscope, User } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { ArrowLeftRight, ArrowRight, DoorOpen, History, LogOut, Stethoscope, Undo2, User } from 'lucide-react'
 import {
   Alerta,
-  AreaTexto,
   Avatar,
   Botao,
   BotaoLink,
+  BotaoSegurar,
   CabecalhoCartao,
   CabecalhoPagina,
   Campo,
@@ -14,46 +14,59 @@ import {
   CorpoCartao,
   Entrada,
   Etiqueta,
+  Linha,
   ListaDefinicao,
   Modal,
   Pagina,
   PontosOcupacao,
   Selecao,
-  usePrototipo,
-  BotaoSegurar,
+  Tabela,
+  Td,
+  Th,
+  useAviso,
 } from '@/ds'
-import { Pessoa, RegistrosClinicos, SeloInternacao, SeloQuarto, diasInternado, nomeEspecialidade } from '@/componentes/dominio'
-import { buscarInternacao, buscarPaciente, buscarProfissional, buscarQuarto, listarQuartos, listarRegistros, type QuartoComOcupacao } from '@/api'
+import { Pessoa, SeloInternacao, SeloQuarto, diasInternado, nomeEspecialidade } from '@/componentes/dominio'
+import { CargaDaPagina, ErroApi, EstadoDaCarga } from '@/componentes/ErroApi'
 import { NaoEncontrada } from '@/app/NaoEncontrada'
-import type { Internacao, TipoRegistro } from '@/tipos/dominio'
+import { api } from '@/api/vitalis'
+import { useAcao, useCarregar } from '@/api/useCarregar'
+import type { Internacao, Quarto } from '@/tipos/dominio'
 import type { Tom } from '@/lib/rotulos'
-import { hoje, idade } from '@/lib/datas'
-import { formatarData, formatarDataHora, formatarTelefone, plural } from '@/lib/formato'
-import { situacaoQuarto, tiposQuarto, tiposRegistro } from '@/lib/rotulos'
+import { hoje } from '@/lib/datas'
+import { formatarData, formatarDataHora, formatarTelefone, plural, formatarDiaMes } from '@/lib/formato'
+import { situacaoQuarto, tiposQuarto } from '@/lib/rotulos'
 import { cn } from '@/lib/cn'
 import { agora, prazoDaAlta } from './utilidades'
 import s from './DetalheInternacao.module.css'
 import { CpfProtegido } from '@/componentes/CpfProtegido'
 
-type ModalAberto = 'alta' | 'transferir' | 'registro' | null
+type ModalAberto = 'alta' | 'transferir' | 'cancelar' | null
 
 export function DetalheInternacao() {
   const { id } = useParams()
+  const carga = useCarregar(async () => {
+    const internacao = await api.internacao(Number(id))
+    const [quarto, passagens] = await Promise.all([api.quarto(internacao.quartoId), api.internacoes({ pacienteId: internacao.pacienteId })])
+    return { internacao, quarto, passagens }
+  }, [id])
+
+  if (carga.erro?.status === 404) return <NaoEncontrada titulo="Internação não encontrada" voltarPara="/internacoes" voltarRotulo="Voltar às internações" />
+  if (!carga.dados) return <CargaDaPagina erro={carga.erro} />
+  return <Ficha key={carga.dados.internacao.id} {...carga.dados} recarregar={carga.recarregar} />
+}
+
+function Ficha({ internacao, quarto, passagens, recarregar }: { internacao: Internacao; quarto: Quarto; passagens: Internacao[]; recarregar: () => void }) {
   const [modal, setModal] = useState<ModalAberto>(null)
   const fechar = useCallback(() => setModal(null), [])
-
-  const internacao = buscarInternacao(Number(id))
-  if (!internacao) return <NaoEncontrada titulo="Internação não encontrada" voltarPara="/internacoes" voltarRotulo="Voltar às internações" />
-
-  const paciente = buscarPaciente(internacao.pacienteId)!
-  const prof = buscarProfissional(internacao.profissionalId)!
-  const quarto = buscarQuarto(internacao.quartoId)!
-  const registros = listarRegistros({ tipo: 'internacao', id: internacao.id })
+  const paciente = internacao.paciente
+  const prof = internacao.profissional
   const ativa = internacao.status === 'ATIVA'
   const dias = diasInternado(internacao)
   const [dataEntrada, horaEntrada] = internacao.dataEntrada.split('T')
   const prazo = prazoDaAlta(internacao.dataPrevistaAlta)
   const tomPrazo: Tom | undefined = prazo.atrasada ? 'danger' : internacao.dataPrevistaAlta === hoje() ? 'warn' : undefined
+  const continuacao =
+    internacao.status === 'TRANSFERIDA' ? passagens.find((p) => p.id !== internacao.id && p.dataEntrada === internacao.dataEfetivaAlta) : undefined
 
   return (
     <Pagina>
@@ -70,6 +83,9 @@ export function DetalheInternacao() {
         acoes={
           ativa && (
             <>
+              <Botao variante="fantasma" icone={<Undo2 />} onClick={() => setModal('cancelar')}>
+                Cancelar internação
+              </Botao>
               <Botao icone={<ArrowLeftRight />} onClick={() => setModal('transferir')}>
                 Transferir
               </Botao>
@@ -83,22 +99,38 @@ export function DetalheInternacao() {
 
       <div className={s.colunas}>
         <div className={s.coluna}>
+          {internacao.status === 'CANCELADA' && (
+            <Alerta tom="danger" titulo="Internação cancelada">
+              Registrada por engano e desfeita: o leito foi liberado, mas o registro continua no histórico (RN6).
+            </Alerta>
+          )}
+          {internacao.status === 'TRANSFERIDA' && (
+            <Alerta
+              tom="info"
+              titulo="Paciente transferido de quarto"
+              acao={
+                continuacao && (
+                  <BotaoLink to={`/internacoes/${continuacao.id}`} tamanho="sm" iconeDireita={<ArrowRight />}>
+                    Ver internação atual
+                  </BotaoLink>
+                )
+              }
+            >
+              A transferência encerrou esta passagem pelo quarto {quarto.numero}
+              {internacao.dataEfetivaAlta ? ` em ${formatarDataHora(internacao.dataEfetivaAlta)}` : ''} e abriu uma nova internação no quarto de destino.
+            </Alerta>
+          )}
           <Cartao>
             <h2 className="sr-only">Permanência</h2>
             <dl className={s.permanencia}>
-              <Numero rotulo="Entrada" valor={formatarData(dataEntrada)} detalhe={`às ${horaEntrada}`} />
+              <Numero rotulo="Entrada" valor={formatarDiaMes(dataEntrada)} detalhe={`${dataEntrada.slice(0, 4)}, às ${horaEntrada}`} />
               {ativa ? (
-                <Numero
-                  rotulo="Alta prevista"
-                  valor={formatarData(internacao.dataPrevistaAlta)}
-                  detalhe={prazo.texto}
-                  tomDetalhe={tomPrazo}
-                />
+                <Numero rotulo="Alta prevista" valor={formatarDiaMes(internacao.dataPrevistaAlta)} detalhe={prazo.texto} tomDetalhe={tomPrazo} />
               ) : (
                 <Numero
-                  rotulo="Alta efetiva"
-                  valor={internacao.dataEfetivaAlta ? formatarData(internacao.dataEfetivaAlta) : '—'}
-                  detalhe={internacao.dataEfetivaAlta ? `prevista ${formatarData(internacao.dataPrevistaAlta)}` : 'sem alta registrada'}
+                  rotulo={internacao.status === 'ALTA_CONCEDIDA' ? 'Alta efetiva' : 'Encerramento'}
+                  valor={internacao.dataEfetivaAlta ? formatarDiaMes(internacao.dataEfetivaAlta.slice(0, 10)) : 'Sem registro'}
+                  detalhe={`prevista ${formatarData(internacao.dataPrevistaAlta)}`}
                 />
               )}
               <Numero rotulo={ativa ? 'Dias internado' : 'Permanência'} valor={dias} detalhe={dias === 1 ? 'dia' : 'dias'} />
@@ -121,21 +153,31 @@ export function DetalheInternacao() {
           </Cartao>
 
           <Cartao>
-            <CabecalhoCartao
-              titulo="Registros clínicos"
-              icone={<ClipboardList />}
-              descricao={ativa ? `${plural(registros.length, 'registro')} nesta internação` : 'Internação encerrada — registros preservados no histórico (RN6)'}
-              acoes={
-                ativa && (
-                  <Botao tamanho="sm" icone={<Plus />} onClick={() => setModal('registro')}>
-                    Novo registro
-                  </Botao>
-                )
-              }
-            />
-            <CorpoCartao>
-              <RegistrosClinicos registros={registros} />
-            </CorpoCartao>
+            <CabecalhoCartao titulo="Internações do paciente" icone={<History />} descricao="Cada transferência fecha uma passagem e abre outra no quarto de destino." />
+            <Tabela>
+              <thead>
+                <tr>
+                  <Th scope="col">Entrada</Th>
+                  <Th scope="col">Saída</Th>
+                  <Th scope="col">Motivo</Th>
+                  <Th scope="col">Status</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {passagens.map((p) => (
+                  <Linha key={p.id} para={`/internacoes/${p.id}`} className={cn(p.id === internacao.id && s.passagemAtual)}>
+                    <Td className="tabular">
+                      <Link to={`/internacoes/${p.id}`}>{formatarDataHora(p.dataEntrada)}</Link>
+                    </Td>
+                    <Td className="tabular">{p.dataEfetivaAlta ? formatarDataHora(p.dataEfetivaAlta) : 'Em curso'}</Td>
+                    <Td>{p.motivo}</Td>
+                    <Td>
+                      <SeloInternacao status={p.status} />
+                    </Td>
+                  </Linha>
+                ))}
+              </tbody>
+            </Tabela>
           </Cartao>
         </div>
 
@@ -147,7 +189,7 @@ export function DetalheInternacao() {
               <ListaDefinicao
                 itens={[
                   { rotulo: 'CPF', valor: <CpfProtegido cpf={paciente.cpf} /> },
-                  { rotulo: 'Idade', valor: `${idade(paciente.dataNascimento)} anos` },
+                  { rotulo: 'Idade', valor: `${paciente.idade} anos` },
                   { rotulo: 'Telefone', valor: formatarTelefone(paciente.telefone), mono: true },
                   { rotulo: 'Nascimento', valor: formatarData(paciente.dataNascimento) },
                 ]}
@@ -180,9 +222,9 @@ export function DetalheInternacao() {
                 </div>
               </div>
               <div className={s.quartoOcupacao}>
-                <PontosOcupacao ocupacao={quarto.ocupacao} capacidade={quarto.capacidadeMaxima} situacao={quarto.situacao} />
+                <PontosOcupacao ocupacao={quarto.ocupacaoAtual} capacidade={quarto.capacidadeMaxima} situacao={quarto.situacao} />
                 <span className={cn(s.quartoVagas, 'tabular')}>
-                  {quarto.ocupacao}/{quarto.capacidadeMaxima} · {plural(quarto.vagas, 'vaga')}
+                  {quarto.ocupacaoAtual}/{quarto.capacidadeMaxima} · {plural(quarto.vagasDisponiveis, 'vaga')}
                 </span>
               </div>
             </CorpoCartao>
@@ -198,9 +240,9 @@ export function DetalheInternacao() {
         </aside>
       </div>
 
-      {modal === 'alta' && <ModalAlta internacao={internacao} quarto={quarto} aoFechar={fechar} />}
-      {modal === 'transferir' && <ModalTransferir quarto={quarto} aoFechar={fechar} />}
-      {modal === 'registro' && <ModalRegistro aoFechar={fechar} />}
+      {modal === 'alta' && <ModalAlta internacao={internacao} quarto={quarto} aoFechar={fechar} aoConcluir={recarregar} />}
+      {modal === 'transferir' && <ModalTransferir internacao={internacao} quarto={quarto} aoFechar={fechar} />}
+      {modal === 'cancelar' && <ModalCancelar internacao={internacao} quarto={quarto} aoFechar={fechar} aoConcluir={recarregar} />}
     </Pagina>
   )
 }
@@ -219,20 +261,29 @@ function Numero({ rotulo, valor, detalhe, tomDetalhe }: { rotulo: string; valor:
   )
 }
 
-function ModalAlta({ internacao, quarto, aoFechar }: { internacao: Internacao; quarto: QuartoComOcupacao; aoFechar: () => void }) {
-  const prototipo = usePrototipo()
+interface ModalProps {
+  internacao: Internacao
+  quarto: Quarto
+  aoFechar: () => void
+  aoConcluir: () => void
+}
+
+function ModalAlta({ internacao, quarto, aoFechar, aoConcluir }: ModalProps) {
+  const avisar = useAviso()
+  const envio = useAcao()
   const idForm = useId()
   const [data, setData] = useState(agora)
-  const [observacoes, setObservacoes] = useState('')
   const anterior = Boolean(data) && data < internacao.dataEntrada
   const invalida = !data || anterior
 
-  // Enter no formulário não confirma: a alta só sai segurando o botão
   const enviar = (e: FormEvent) => e.preventDefault()
-  const confirmar = () => {
-    prototipo('Alta registrada')
-    aoFechar()
-  }
+  const confirmar = () =>
+    envio.executar(async () => {
+      await api.registrarAlta(internacao.id, data)
+      avisar({ titulo: 'Alta registrada', descricao: `A vaga no quarto ${quarto.numero} foi liberada.` })
+      aoFechar()
+      aoConcluir()
+    })
 
   return (
     <Modal
@@ -243,57 +294,92 @@ function ModalAlta({ internacao, quarto, aoFechar }: { internacao: Internacao; q
       rodape={
         <>
           <Botao onClick={aoFechar}>Cancelar</Botao>
-          <BotaoSegurar variante="primario" icone={<LogOut />} disabled={invalida} feito="Alta registrada" aoConfirmar={confirmar}>
+          <BotaoSegurar key={envio.falhas} variante="primario" icone={<LogOut />} disabled={invalida || envio.enviando} feito="Alta registrada" aoConfirmar={confirmar}>
             Segure para dar alta
           </BotaoSegurar>
         </>
       }
     >
       <form id={idForm} onSubmit={enviar} className={s.formulario} noValidate>
-        <Campo rotulo="Data e hora da alta" obrigatorio erro={!data ? 'Informe quando a alta aconteceu.' : undefined} ajuda="Alta efetiva — quando o paciente de fato deixou o quarto.">
+        <Campo rotulo="Data e hora da alta" obrigatorio erro={!data ? 'Informe quando a alta aconteceu.' : undefined} ajuda="Alta efetiva: quando o paciente de fato deixou o quarto.">
           {(p) => <Entrada {...p} type="datetime-local" mono value={data} min={internacao.dataEntrada} onChange={(e) => setData(e.target.value)} required />}
         </Campo>
         {anterior && (
           <Alerta tom="danger" titulo="A alta não pode ser anterior à entrada">
-            A entrada foi em {formatarDataHora(internacao.dataEntrada)}. O servidor recusaria esta data (422 · data de alta inválida).
+            A entrada foi em {formatarDataHora(internacao.dataEntrada)}. O servidor recusaria esta data (422, data de alta inválida).
           </Alerta>
         )}
-        <Campo rotulo="Observações" ajuda="Orientações de alta, retorno ambulatorial, receitas.">
-          {(p) => <AreaTexto {...p} value={observacoes} onChange={(e) => setObservacoes(e.target.value)} />}
-        </Campo>
         <Alerta titulo="O que acontece ao registrar a alta">
           <ul className={s.consequencias}>
-            <li>A internação continua no histórico do paciente, com status Alta concedida — nada é apagado (RN6).</li>
+            <li>A internação continua no histórico do paciente, com status Alta concedida. Nada é apagado (RN6).</li>
             <li>
               A vaga no quarto <span className={s.codigo}>{quarto.numero}</span> é liberada e a situação do quarto é recalculada (RN5).
             </li>
           </ul>
         </Alerta>
+        <ErroApi erro={envio.erro} />
       </form>
     </Modal>
   )
 }
 
-const motivoIndisponivel = (q: QuartoComOcupacao) => `(${situacaoQuarto[q.situacao].rotulo.toLowerCase()})`
+function ModalCancelar({ internacao, quarto, aoFechar, aoConcluir }: ModalProps) {
+  const avisar = useAviso()
+  const envio = useAcao()
+  const confirmar = () =>
+    envio.executar(async () => {
+      await api.cancelarInternacao(internacao.id)
+      avisar({ titulo: 'Internação cancelada', descricao: `O leito no quarto ${quarto.numero} foi liberado.` })
+      aoFechar()
+      aoConcluir()
+    })
+  return (
+    <Modal
+      aberto
+      largura="sm"
+      aoFechar={aoFechar}
+      titulo="Cancelar esta internação?"
+      descricao="Use quando a internação foi registrada por engano. O leito é liberado na hora e o registro fica no histórico com status Cancelada."
+      rodape={
+        <>
+          <Botao onClick={aoFechar}>Voltar</Botao>
+          <BotaoSegurar key={envio.falhas} disabled={envio.enviando} feito="Internação cancelada" aoConfirmar={confirmar}>
+            Segure para cancelar
+          </BotaoSegurar>
+        </>
+      }
+    >
+      <ErroApi erro={envio.erro} />
+    </Modal>
+  )
+}
 
-function ModalTransferir({ quarto, aoFechar }: { quarto: QuartoComOcupacao; aoFechar: () => void }) {
-  const prototipo = usePrototipo()
+const motivoIndisponivel = (q: Quarto) => `(${situacaoQuarto[q.situacao].rotulo.toLowerCase()})`
+
+function ModalTransferir({ internacao, quarto, aoFechar }: Omit<ModalProps, 'aoConcluir'>) {
+  const avisar = useAviso()
+  const navegar = useNavigate()
+  const envio = useAcao()
   const idForm = useId()
+  const lista = useCarregar(() => api.quartos(), [])
   const [destinoId, setDestinoId] = useState('')
-  const [motivo, setMotivo] = useState('')
   const [tentou, setTentou] = useState(false)
 
-  const quartos = listarQuartos().filter((q) => q.id !== quarto.id)
-  const andares = [...new Set(quartos.map((q) => q.andar))].sort()
+  const quartos = (lista.dados ?? []).filter((q) => q.id !== quarto.id)
+  const andares = [...new Set(quartos.map((q) => q.andar))].sort((a, b) => a - b)
   const destino = quartos.find((q) => q.id === Number(destinoId))
-  const disponivel = (q: QuartoComOcupacao) => q.situacao === 'DISPONIVEL' && q.vagas > 0
+  const disponivel = (q: Quarto) => q.situacao === 'DISPONIVEL' && q.vagasDisponiveis > 0
 
   const enviar = (e: FormEvent) => {
     e.preventDefault()
     setTentou(true)
     if (!destino || !disponivel(destino)) return
-    prototipo('Paciente transferido')
-    aoFechar()
+    envio.executar(async () => {
+      const nova = await api.transferir(internacao.id, destino.id)
+      avisar({ titulo: 'Paciente transferido', descricao: `Nova internação nº ${nova.id} no quarto ${destino.numero}; a vaga do ${quarto.numero} foi liberada.` })
+      aoFechar()
+      navegar(`/internacoes/${nova.id}`)
+    })
   }
 
   return (
@@ -309,13 +395,14 @@ function ModalTransferir({ quarto, aoFechar }: { quarto: QuartoComOcupacao; aoFe
       rodape={
         <>
           <Botao onClick={aoFechar}>Cancelar</Botao>
-          <Botao type="submit" form={idForm} variante="primario" icone={<ArrowLeftRight />} disabled={Boolean(destino) && !disponivel(destino!)}>
+          <Botao type="submit" form={idForm} variante="primario" icone={<ArrowLeftRight />} carregando={envio.enviando} disabled={Boolean(destino) && !disponivel(destino!)}>
             Transferir
           </Botao>
         </>
       }
     >
       <form id={idForm} onSubmit={enviar} className={s.formulario} noValidate>
+        <EstadoDaCarga erro={lista.erro} carregando={lista.carregando} titulo="Carregando quartos…" />
         <Campo
           rotulo="Quarto de destino"
           obrigatorio
@@ -331,7 +418,7 @@ function ModalTransferir({ quarto, aoFechar }: { quarto: QuartoComOcupacao; aoFe
                     .filter((q) => q.andar === andar)
                     .map((q) => (
                       <option key={q.id} value={q.id} disabled={!disponivel(q)}>
-                        {q.numero} · {tiposQuarto[q.tipo].rotulo} · {disponivel(q) ? plural(q.vagas, 'vaga') : motivoIndisponivel(q)}
+                        {q.numero} · {tiposQuarto[q.tipo].rotulo} · {disponivel(q) ? plural(q.vagasDisponiveis, 'vaga') : motivoIndisponivel(q)}
                       </option>
                     ))}
                 </optgroup>
@@ -350,73 +437,19 @@ function ModalTransferir({ quarto, aoFechar }: { quarto: QuartoComOcupacao; aoFe
               <SeloQuarto situacao={destino.situacao} />
             </div>
             <div className={s.destinoOcupacao}>
-              <PontosOcupacao ocupacao={destino.ocupacao} capacidade={destino.capacidadeMaxima} situacao={destino.situacao} />
+              <PontosOcupacao ocupacao={destino.ocupacaoAtual} capacidade={destino.capacidadeMaxima} situacao={destino.situacao} />
               <span className="tabular">
-                Capacidade {destino.capacidadeMaxima} · ocupação {destino.ocupacao} · {plural(destino.vagas, 'vaga')}
+                Capacidade {destino.capacidadeMaxima} · ocupação {destino.ocupacaoAtual} · {plural(destino.vagasDisponiveis, 'vaga')}
               </span>
             </div>
             {disponivel(destino) && (
               <p className={cn(s.destinoDepois, 'tabular')}>
-                Após a transferência: {destino.ocupacao + 1}/{destino.capacidadeMaxima} no {destino.numero} e uma vaga liberada no {quarto.numero}.
+                Após a transferência: {destino.ocupacaoAtual + 1}/{destino.capacidadeMaxima} no {destino.numero} e uma vaga liberada no {quarto.numero}.
               </p>
             )}
           </div>
         )}
-
-        <Campo rotulo="Motivo da transferência">{(p) => <AreaTexto {...p} value={motivo} onChange={(e) => setMotivo(e.target.value)} className={s.motivo} />}</Campo>
-      </form>
-    </Modal>
-  )
-}
-
-const tipos = Object.entries(tiposRegistro) as [TipoRegistro, (typeof tiposRegistro)[TipoRegistro]][]
-
-function ModalRegistro({ aoFechar }: { aoFechar: () => void }) {
-  const prototipo = usePrototipo()
-  const idForm = useId()
-  const [tipo, setTipo] = useState<TipoRegistro>('EVOLUCAO')
-  const [descricao, setDescricao] = useState('')
-  const [tentou, setTentou] = useState(false)
-  const erro = tentou && !descricao.trim() ? 'Descreva o registro clínico.' : undefined
-
-  const enviar = (e: FormEvent) => {
-    e.preventDefault()
-    setTentou(true)
-    if (!descricao.trim()) return
-    prototipo('Registro clínico adicionado')
-    aoFechar()
-  }
-
-  return (
-    <Modal
-      aberto
-      aoFechar={aoFechar}
-      titulo="Novo registro clínico"
-      descricao="Fica gravado com autor, data e hora — e não pode ser alterado depois."
-      rodape={
-        <>
-          <Botao onClick={aoFechar}>Cancelar</Botao>
-          <Botao type="submit" form={idForm} variante="primario" icone={<Plus />}>
-            Adicionar registro
-          </Botao>
-        </>
-      }
-    >
-      <form id={idForm} onSubmit={enviar} className={s.formulario} noValidate>
-        <Campo rotulo="Tipo" obrigatorio>
-          {(p) => (
-            <Selecao {...p} value={tipo} onChange={(e) => setTipo(e.target.value as TipoRegistro)}>
-              {tipos.map(([valor, t]) => (
-                <option key={valor} value={valor}>
-                  {t.rotulo}
-                </option>
-              ))}
-            </Selecao>
-          )}
-        </Campo>
-        <Campo rotulo="Descrição" obrigatorio erro={erro}>
-          {(p) => <AreaTexto {...p} value={descricao} onChange={(e) => setDescricao(e.target.value)} className={s.descricao} required />}
-        </Campo>
+        <ErroApi erro={envio.erro} />
       </form>
     </Modal>
   )

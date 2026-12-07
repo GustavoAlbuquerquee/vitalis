@@ -225,3 +225,5 @@ textarea.descricao { min-height: 128px; }
 @media (min-width: 1024px) {
   .colunas { grid-template-columns: minmax(0, 1fr) 320px; }
 }
+
+.passagemAtual { background: var(--brand-soft); }

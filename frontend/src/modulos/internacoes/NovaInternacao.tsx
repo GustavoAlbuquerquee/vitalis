@@ -15,10 +15,13 @@ import {
   Secao,
   Selecao,
   Selo,
-  usePrototipo,
+  useAviso,
 } from '@/ds'
 import { nomeEspecialidade } from '@/componentes/dominio'
-import { internacaoAtivaDoPaciente, listarPacientes, listarProfissionais, listarQuartos, type QuartoComOcupacao } from '@/api'
+import { ErroApi, EstadoDaCarga } from '@/componentes/ErroApi'
+import { api } from '@/api/vitalis'
+import { useAcao, useCarregar } from '@/api/useCarregar'
+import type { Internacao, Paciente, ProfissionalSaude, Quarto } from '@/tipos/dominio'
 import { mascararCpf, formatarData, formatarDataHora, plural } from '@/lib/formato'
 import { situacaoQuarto, tiposQuarto } from '@/lib/rotulos'
 import { cn } from '@/lib/cn'
@@ -27,16 +30,35 @@ import s from './NovaInternacao.module.css'
 
 type CampoForm = 'paciente' | 'profissional' | 'quarto' | 'entrada' | 'alta' | 'motivo'
 
-const podeReceber = (q: QuartoComOcupacao) => q.situacao === 'DISPONIVEL' && q.vagas > 0
+const podeReceber = (q: Quarto) => q.situacao === 'DISPONIVEL' && q.vagasDisponiveis > 0
+
+const cabecalho = (
+  <CabecalhoPagina
+    migalhas={[{ rotulo: 'Internações', para: '/internacoes' }, { rotulo: 'Nova internação' }]}
+    titulo="Nova internação"
+    descricao="Paciente, responsável e um quarto com vaga: a internação, a ocupação e a situação do quarto são gravadas juntas."
+  />
+)
 
 export function NovaInternacao() {
+  const carga = useCarregar(() => Promise.all([api.pacientes(), api.profissionais(), api.quartos(), api.internacoes({ status: 'ATIVA' })]), [])
+  if (!carga.dados)
+    return (
+      <Pagina estreita>
+        {cabecalho}
+        <EstadoDaCarga erro={carga.erro} carregando />
+      </Pagina>
+    )
+  const [pacientes, profissionais, quartos, ativas] = carga.dados
+  return <Formulario pacientes={pacientes.filter((p) => p.ativo)} profissionais={profissionais.filter((p) => p.ativo)} quartos={quartos} ativas={ativas} />
+}
+
+function Formulario({ pacientes, profissionais, quartos, ativas }: { pacientes: Paciente[]; profissionais: ProfissionalSaude[]; quartos: Quarto[]; ativas: Internacao[] }) {
   const [params] = useSearchParams()
   const navegar = useNavigate()
-  const prototipo = usePrototipo()
-
-  const pacientes = listarPacientes().filter((p) => p.ativo)
-  const profissionais = listarProfissionais().filter((p) => p.ativo)
-  const quartos = listarQuartos()
+  const avisar = useAviso()
+  const envio = useAcao()
+  const internacaoAtivaDoPaciente = (id: number) => ativas.find((i) => i.pacienteId === id)
 
   const pacienteInicial = pacientes.some((p) => p.id === Number(params.get('pacienteId'))) ? String(params.get('pacienteId')) : ''
   const quartoInicial = quartos.find((q) => q.id === Number(params.get('quartoId')) && podeReceber(q))?.id ?? null
@@ -73,18 +95,25 @@ export function NovaInternacao() {
   const enviar = (e: FormEvent) => {
     e.preventDefault()
     setTentou(true)
-    if (Object.keys(erros).length) return
-    prototipo('Internação registrada')
-    navegar('/internacoes')
+    if (Object.keys(erros).length || !quarto) return
+    envio.executar(async () => {
+      const nova = await api.internar({
+        pacienteId: Number(pacienteId),
+        profissionalId: Number(profissionalId),
+        quartoId: quarto.id,
+        dataEntrada: entrada,
+        dataPrevistaAlta: alta,
+        motivo: motivo.trim(),
+        ...(observacoes.trim() ? { observacoes: observacoes.trim() } : {}),
+      })
+      avisar({ titulo: 'Internação registrada', descricao: `Internação nº ${nova.id} gravada; a vaga do quarto ${quarto.numero} foi ocupada.` })
+      navegar(`/internacoes/${nova.id}`)
+    })
   }
 
   return (
     <Pagina estreita>
-      <CabecalhoPagina
-        migalhas={[{ rotulo: 'Internações', para: '/internacoes' }, { rotulo: 'Nova internação' }]}
-        titulo="Nova internação"
-        descricao="Paciente, responsável e um quarto com vaga — a internação, a ocupação e a situação do quarto são gravadas juntas."
-      />
+      {cabecalho}
 
       <form onSubmit={enviar} noValidate>
         <Cartao className={s.cartao}>
@@ -139,8 +168,8 @@ export function NovaInternacao() {
                 <p className={s.quartoErro}>{erro('quarto')}</p>
               ) : quarto ? (
                 <p className={cn(s.quartoResumo, 'tabular')}>
-                  Quarto <span className={s.codigo}>{quarto.numero}</span> · {tiposQuarto[quarto.tipo].rotulo} — após a internação, {quarto.ocupacao + 1}/{quarto.capacidadeMaxima}{' '}
-                  {quarto.ocupacao + 1 === quarto.capacidadeMaxima ? '(o quarto passa a lotado)' : 'ocupado'}.
+                  Quarto <span className={s.codigo}>{quarto.numero}</span> · {tiposQuarto[quarto.tipo].rotulo}: após a internação, {quarto.ocupacaoAtual + 1}/{quarto.capacidadeMaxima}{' '}
+                  {quarto.ocupacaoAtual + 1 === quarto.capacidadeMaxima ? '(o quarto passa a lotado)' : 'ocupado'}.
                 </p>
               ) : null}
             </div>
@@ -171,10 +200,11 @@ export function NovaInternacao() {
           </Secao>
         </Cartao>
 
+        <ErroApi erro={envio.erro} className={s.erroEnvio} />
         <div className={s.acoes}>
           {bloqueado && <p className={s.bloqueio}>Corrija os pontos em vermelho para continuar.</p>}
           <BotaoLink to="/internacoes">Cancelar</BotaoLink>
-          <Botao type="submit" variante="primario" icone={<BedDouble />} disabled={bloqueado}>
+          <Botao type="submit" variante="primario" icone={<BedDouble />} disabled={bloqueado} carregando={envio.enviando}>
             Registrar internação
           </Botao>
         </div>
@@ -184,7 +214,7 @@ export function NovaInternacao() {
 }
 
 interface GradeQuartosProps {
-  quartos: QuartoComOcupacao[]
+  quartos: Quarto[]
   valor: number | null
   aoMudar: (id: number) => void
   invalido?: boolean
@@ -193,7 +223,7 @@ interface GradeQuartosProps {
 /** Seleção de quarto em grade, com semântica de radio e navegação por setas entre os quartos que aceitam paciente. */
 function GradeQuartos({ quartos, valor, aoMudar, invalido }: GradeQuartosProps) {
   const refs = useRef(new Map<number, HTMLButtonElement>())
-  const andares = [...new Set(quartos.map((q) => q.andar))].sort()
+  const andares = [...new Set(quartos.map((q) => q.andar))].sort((a, b) => a - b)
   const ordenados = andares.flatMap((a) => quartos.filter((q) => q.andar === a))
   const habilitados = ordenados.filter(podeReceber)
   const focavel = valor ?? habilitados[0]?.id
@@ -212,7 +242,7 @@ function GradeQuartos({ quartos, valor, aoMudar, invalido }: GradeQuartosProps) 
     <div role="radiogroup" aria-label="Quarto" aria-required aria-invalid={invalido} className={s.grade}>
       {andares.map((andar) => {
         const doAndar = ordenados.filter((q) => q.andar === andar)
-        const vagas = doAndar.reduce((t, q) => t + q.vagas, 0)
+        const vagas = doAndar.reduce((t, q) => t + q.vagasDisponiveis, 0)
         return (
           <div key={andar} role="group" aria-label={`${andar}º andar`}>
             <p className={s.andarTopo}>
@@ -233,7 +263,7 @@ function GradeQuartos({ quartos, valor, aoMudar, invalido }: GradeQuartosProps) 
                     type="button"
                     role="radio"
                     aria-checked={marcado}
-                    aria-label={`Quarto ${q.numero}, ${tiposQuarto[q.tipo].rotulo}, ${ok ? plural(q.vagas, 'vaga') : situacaoQuarto[q.situacao].rotulo}`}
+                    aria-label={`Quarto ${q.numero}, ${tiposQuarto[q.tipo].rotulo}, ${ok ? plural(q.vagasDisponiveis, 'vaga') : situacaoQuarto[q.situacao].rotulo}`}
                     disabled={!ok}
                     tabIndex={q.id === focavel ? 0 : -1}
                     onClick={() => aoMudar(q.id)}
@@ -246,9 +276,9 @@ function GradeQuartos({ quartos, valor, aoMudar, invalido }: GradeQuartosProps) 
                         {tiposQuarto[q.tipo].curto}
                       </span>
                     </span>
-                    <PontosOcupacao ocupacao={q.ocupacao} capacidade={q.capacidadeMaxima} situacao={q.situacao} tamanho="sm" />
+                    <PontosOcupacao ocupacao={q.ocupacaoAtual} capacidade={q.capacidadeMaxima} situacao={q.situacao} tamanho="sm" />
                     {ok ? (
-                      <span className={cn(s.quartoVagas, 'tabular')}>{plural(q.vagas, 'vaga')}</span>
+                      <span className={cn(s.quartoVagas, 'tabular')}>{plural(q.vagasDisponiveis, 'vaga')}</span>
                     ) : (
                       <Selo tom={situacaoQuarto[q.situacao].tom} compacto className={s.seloQuarto}>
                         {situacaoQuarto[q.situacao].rotulo}
