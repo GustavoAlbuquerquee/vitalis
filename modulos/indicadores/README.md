@@ -22,6 +22,9 @@ Os métodos genéricos `contarAtendimentos(Predicate)`,
 `agruparAtendimentos(Predicate, Function)` e `agruparQuartos(Predicate, Function)`
 permitem novos indicadores sem novo código de contagem.
 
+`ocupacaoQuartos()` considera só os quartos ativos (`QuartoService.ATIVO`):
+quartos desativados com `DELETE /quartos/{id}` não entram nas contagens.
+
 ## Dependências
 
 `historico` · `consultas` · `quartos` · `comum`

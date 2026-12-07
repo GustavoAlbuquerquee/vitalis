@@ -4,8 +4,10 @@ import br.pucminas.vitalis.comum.dto.ErroResponse;
 import br.pucminas.vitalis.comum.service.AtendimentoIndisponivelException;
 import br.pucminas.vitalis.comum.service.DadosInvalidosException;
 import br.pucminas.vitalis.comum.service.HospitalException;
+import br.pucminas.vitalis.comum.service.PacienteComInternacaoAtivaException;
 import br.pucminas.vitalis.comum.service.ProfissionalIncompativelException;
 import br.pucminas.vitalis.comum.service.QuartoSemVagasException;
+import br.pucminas.vitalis.comum.service.TipoQuartoIncompativelException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -42,8 +44,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AtendimentoIndisponivelException.class)
     public ResponseEntity<ErroResponse> tratarAtendimentoIndisponivel(
             AtendimentoIndisponivelException exception, HttpServletRequest request) {
-        return resposta(HttpStatus.CONFLICT, exception.getCodigo(), exception.getMessage(), request,
-                Collections.singletonList("Escolha outro horário ou outro recurso para o atendimento"));
+        List<String> detalhes = exception.getDetalhes().isEmpty()
+                ? Collections.singletonList("Escolha outro horário ou outro recurso para o atendimento")
+                : exception.getDetalhes();
+        return resposta(HttpStatus.CONFLICT, exception.getCodigo(), exception.getMessage(), request, detalhes);
     }
 
     @ExceptionHandler(ProfissionalIncompativelException.class)
@@ -58,6 +62,21 @@ public class GlobalExceptionHandler {
             QuartoSemVagasException exception, HttpServletRequest request) {
         return resposta(HttpStatus.CONFLICT, exception.getCodigo(), exception.getMessage(), request,
                 Collections.singletonList("Consulte GET /quartos/disponiveis para escolher um quarto com vaga"));
+    }
+
+    @ExceptionHandler(TipoQuartoIncompativelException.class)
+    public ResponseEntity<ErroResponse> tratarTipoQuartoIncompativel(
+            TipoQuartoIncompativelException exception, HttpServletRequest request) {
+        return resposta(HttpStatus.UNPROCESSABLE_ENTITY, exception.getCodigo(), exception.getMessage(), request,
+                Collections.singletonList("Ajuste a capacidade ao limite do tipo " + exception.getTipo()
+                        + " ou escolha outro tipo de quarto"));
+    }
+
+    @ExceptionHandler(PacienteComInternacaoAtivaException.class)
+    public ResponseEntity<ErroResponse> tratarPacienteComInternacaoAtiva(
+            PacienteComInternacaoAtivaException exception, HttpServletRequest request) {
+        return resposta(HttpStatus.CONFLICT, exception.getCodigo(), exception.getMessage(), request,
+                Collections.singletonList("Registre a alta ou o cancelamento da internação ativa antes de desativar o paciente"));
     }
 
     @ExceptionHandler(BindException.class)

@@ -27,8 +27,13 @@ public class ConsultaService {
     public static final Comparator<Consulta> POR_HORARIO =
             Comparator.comparing(Consulta::getInicio).thenComparing(Consulta::getId);
     public static final Comparator<Consulta> POR_PRIORIDADE =
-            Comparator.comparingInt(ConsultaService::pesoPrioridade).reversed()
+            Comparator.comparingInt(Consulta::getPesoPrioridade).reversed()
                     .thenComparing(Consulta::getCriadoEm).thenComparing(Consulta::getId);
+    private static final Set<SituacaoConsulta> SITUACOES_EM_ABERTO =
+            EnumSet.of(SituacaoConsulta.AGUARDANDO, SituacaoConsulta.EM_ATENDIMENTO);
+    public static final Predicate<Consulta> EMERGENCIA_EM_ABERTO =
+            Filtros.<Consulta, ModalidadeConsulta>igual(Consulta::getModalidade, ModalidadeConsulta.EMERGENCIA)
+                    .and(consulta -> SITUACOES_EM_ABERTO.contains(SituacaoConsulta.de(consulta)));
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ConsultaService.class);
 
@@ -76,6 +81,7 @@ public class ConsultaService {
             if (dados.modalidade == ModalidadeConsulta.EMERGENCIA) {
                 Campos.exigir(dados.data == null && dados.horario == null && dados.duracaoMinutos == null
                         && dados.especialidade == null, "Emergência não recebe agendamento ou especialidade");
+                validarEmergenciaUnica(paciente);
                 consulta = new AtendimentoEmergencia(id, paciente, profissional, dados.motivo, agora, dados.prioridade);
             } else {
                 Campos.exigir(dados.prioridade == null, "Prioridade é exclusiva de emergência");
@@ -129,17 +135,10 @@ public class ConsultaService {
 
     public ConsultaResponse confirmar(Long id) { return alterar(id, Consulta::confirmar); }
     public ConsultaResponse iniciar(Long id) {
-        return alterar(id, c -> {
-            if (c instanceof AtendimentoEmergencia) ((AtendimentoEmergencia) c).iniciar(LocalDateTime.now(clock));
-            else c.iniciar();
-        });
+        return alterar(id, c -> c.iniciar(LocalDateTime.now(clock)));
     }
     public ConsultaResponse concluir(Long id, String observacoes) {
-        return alterar(id, c -> {
-            if (c instanceof AtendimentoEmergencia) {
-                ((AtendimentoEmergencia) c).concluir(observacoes, LocalDateTime.now(clock));
-            } else c.concluir(observacoes);
-        });
+        return alterar(id, c -> c.concluir(observacoes, LocalDateTime.now(clock)));
     }
     public ConsultaResponse registrarFalta(Long id) { return alterar(id, Consulta::registrarNaoComparecimento); }
     public ConsultaResponse registrarObservacoes(Long id, String observacoes) {
@@ -156,17 +155,21 @@ public class ConsultaService {
         }
     }
 
+    private void validarEmergenciaUnica(Paciente paciente) {
+        Predicate<Consulta> doPaciente = Filtros.<Consulta, Long>igual(c -> c.getPaciente().getId(), paciente.getId());
+        if (Filtros.contar(repository.listar(), EMERGENCIA_EM_ABERTO.and(doPaciente)) > 0) {
+            throw new AtendimentoIndisponivelException(
+                    "O paciente já possui uma emergência aguardando ou em atendimento",
+                    "Conclua ou cancele a emergência aberta do paciente antes de registrar outra");
+        }
+    }
+
     private Consulta entidade(Long id) {
         return repository.buscarPorId(id).orElseThrow(() -> new RecursoNaoEncontradoException("Consulta", id));
     }
 
     private void persistir(Consulta consulta) {
         armazem.salvar(ConsultaRegistro.de(consulta));
-    }
-
-    private static int pesoPrioridade(Consulta consulta) {
-        return consulta instanceof AtendimentoEmergencia
-                ? ((AtendimentoEmergencia) consulta).getPrioridade().getPeso() : 0;
     }
 
     private void restaurar(ConsultaRegistro registro) {

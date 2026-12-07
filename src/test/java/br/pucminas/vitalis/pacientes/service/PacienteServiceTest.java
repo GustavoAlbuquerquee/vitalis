@@ -1,6 +1,7 @@
 package br.pucminas.vitalis.pacientes.service;
 
 import br.pucminas.vitalis.comum.model.UF;
+import br.pucminas.vitalis.comum.service.PacienteComInternacaoAtivaException;
 import br.pucminas.vitalis.comum.service.RecursoNaoEncontradoException;
 import br.pucminas.vitalis.comum.service.RegistroDuplicadoException;
 import br.pucminas.vitalis.pacientes.dto.EnderecoDTO;
@@ -74,6 +75,32 @@ class PacienteServiceTest {
     }
 
     @Test
+    @DisplayName("deve devolver o endereco completo que permite reenviar a edicao")
+    void deveDevolverOEnderecoCompletoQuePermiteReenviarAEdicao() {
+        PacienteRequest pedido = pedido("Maria Silva", "529.982.247-25");
+        pedido.getEndereco().setComplemento("Apto 201");
+        pedido.getEndereco().setCep("30110000");
+        PacienteResponse criado = service.criar(pedido);
+
+        EnderecoDTO endereco = criado.getEnderecoCompleto();
+        assertEquals("Rua das Acácias", endereco.getLogradouro());
+        assertEquals("120", endereco.getNumero());
+        assertEquals("Apto 201", endereco.getComplemento());
+        assertEquals("Vila Nova", endereco.getBairro());
+        assertEquals("Belo Horizonte", endereco.getCidade());
+        assertEquals(UF.MG, endereco.getUf());
+        assertEquals("30110-000", endereco.getCep());
+        assertTrue(criado.getEndereco().startsWith("Rua das Acácias, 120 Apto 201"));
+
+        PacienteRequest edicao = pedido("Maria Silva Souza", "529.982.247-25");
+        edicao.setEndereco(endereco);
+        PacienteResponse atualizado = service.atualizar(criado.getId(), edicao);
+
+        assertEquals("30110-000", atualizado.getEnderecoCompleto().getCep());
+        assertEquals(criado.getEndereco(), atualizado.getEndereco());
+    }
+
+    @Test
     @DisplayName("deve recusar atualizacao quando o cpf pertence a outro paciente")
     void deveRecusarAtualizacaoQuandoOCpfPertenceAOutroPaciente() {
         service.criar(pedido("Maria Silva", "529.982.247-25"));
@@ -94,6 +121,48 @@ class PacienteServiceTest {
         assertFalse(depois.isAtivo(), "continua acessivel por id");
         assertEquals(0, service.listar(null, null, 0, 20).getTotalDeItens(),
                 "mas sai da listagem");
+    }
+
+    @Test
+    @DisplayName("deve listar apenas os desativados quando pedido")
+    void deveListarApenasOsDesativadosQuandoPedido() {
+        PacienteResponse ana = service.criar(pedido("Ana Lima", "529.982.247-25"));
+        service.criar(pedido("Bruno Dias", "168.995.350-09"));
+        service.desativar(ana.getId());
+
+        PaginaResponse<PacienteResponse> desativados = service.listar(null, null, false, 0, 20);
+        PaginaResponse<PacienteResponse> ativos = service.listar(null, null, true, 0, 20);
+
+        assertEquals(1, desativados.getTotalDeItens());
+        assertEquals("Ana Lima", desativados.getConteudo().get(0).getNome());
+        assertFalse(desativados.getConteudo().get(0).isAtivo());
+        assertEquals(1, ativos.getTotalDeItens());
+        assertEquals("Bruno Dias", ativos.getConteudo().get(0).getNome());
+        assertEquals(0, service.listar("bruno", null, false, 0, 20).getTotalDeItens(),
+                "o filtro de nome continua valendo entre os desativados");
+
+        service.reativar(ana.getId());
+
+        assertEquals(0, service.listar(null, null, false, 0, 20).getTotalDeItens());
+        assertEquals(2, service.listar(null, null, 0, 20).getTotalDeItens());
+    }
+
+    @Test
+    @DisplayName("deve recusar a desativacao de paciente com internacao ativa")
+    void deveRecusarADesativacaoDePacienteComInternacaoAtiva() {
+        PacienteRepositoryEmMemoria repositorio = new PacienteRepositoryEmMemoria();
+        PacienteService comInternacoes = new PacienteService(repositorio, pacienteId -> pacienteId == 1L);
+        PacienteResponse internada = comInternacoes.criar(pedido("Maria Silva", "529.982.247-25"));
+        PacienteResponse ambulatorial = comInternacoes.criar(pedido("Joao Souza", "168.995.350-09"));
+
+        PacienteComInternacaoAtivaException erro = assertThrows(PacienteComInternacaoAtivaException.class,
+                () -> comInternacoes.desativar(internada.getId()));
+
+        assertEquals("PACIENTE_COM_INTERNACAO_ATIVA", erro.getCodigo());
+        assertTrue(erro.getMessage().contains("Maria Silva"));
+        assertTrue(comInternacoes.buscarPorId(internada.getId()).isAtivo(), "o cadastro continua ativo");
+        comInternacoes.desativar(ambulatorial.getId());
+        assertFalse(comInternacoes.buscarPorId(ambulatorial.getId()).isAtivo());
     }
 
     @Test

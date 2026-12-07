@@ -2,7 +2,10 @@ import { ArrowRight, BedDouble, CalendarDays, CalendarPlus, DoorOpen, LogOut, St
 import { Link } from 'react-router'
 import { BarraProgresso, BotaoLink, CabecalhoCartao, Cartao, EstadoVazio, Metrica, Pagina, CabecalhoPagina, PontosOcupacao } from '@/ds'
 import { Horario, Pessoa, SeloConsulta, nomeEspecialidade } from '@/componentes/dominio'
-import { buscarPaciente, buscarProfissional, buscarQuarto, listarConsultas, listarInternacoes, listarProfissionais, listarQuartos } from '@/api'
+import { CargaDaPagina } from '@/componentes/ErroApi'
+import { api } from '@/api/vitalis'
+import { useCarregar } from '@/api/useCarregar'
+import type { Consulta, StatusConsulta } from '@/tipos/dominio'
 import { hoje, minutos, somarDias, indiceDiaSemana } from '@/lib/datas'
 import { diaDaSemana, formatarDataLonga, formatarDiaMes, plural, relativo } from '@/lib/formato'
 import { diasSemana, tiposQuarto } from '@/lib/rotulos'
@@ -17,33 +20,38 @@ function saudacao() {
   return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'
 }
 
+const PELA_FRENTE: StatusConsulta[] = ['AGENDADA', 'CONFIRMADA', 'AGUARDANDO']
+const porHorario = (a: Consulta, b: Consulta) => a.horario.localeCompare(b.horario)
+
 export function Painel() {
+  const carga = useCarregar(() => Promise.all([api.consultas(), api.internacoes({ status: 'ATIVA' }), api.quartos(), api.profissionais(), api.pacientes()]), [])
+  if (!carga.dados) return <CargaDaPagina erro={carga.erro} />
+  const [consultas, ativas, quartos, todosProfissionais, pacientes] = carga.dados
+  const nomeDoPaciente = (id: number) => pacientes.find((p) => p.id === id)?.nome ?? `Paciente ${id}`
+  const profissionalPorId = (id: number) => todosProfissionais.find((p) => p.id === id)
+
   const dia = hoje()
   const agora = new Date().getHours() * 60 + new Date().getMinutes()
-  const consultasHoje = listarConsultas({ data: dia }).filter((c) => c.status !== 'CANCELADA')
-  const restantes = consultasHoje.filter((c) => c.status === 'AGENDADA')
-  const atendidas = consultasHoje.filter((c) => c.status === 'REALIZADA').length
+  const consultasHoje = consultas.filter((c) => c.data === dia && c.status !== 'CANCELADA' && c.status !== 'NAO_COMPARECEU').sort(porHorario)
+  const restantes = consultasHoje.filter((c) => PELA_FRENTE.includes(c.status))
+  const atendidas = consultasHoje.filter((c) => c.status === 'CONCLUIDA').length
 
-  // Agenda do dia encerrada? Mostra o próximo dia que tem consultas, em vez de um cartão vazio
-  const diaDaLista = restantes.length
-    ? dia
-    : (Array.from({ length: 7 }, (_, i) => somarDias(dia, i + 1)).find((d) => listarConsultas({ data: d, status: 'AGENDADA' }).length) ?? dia)
-  const proximas = diaDaLista === dia ? restantes : listarConsultas({ data: diaDaLista, status: 'AGENDADA' })
+  const agendadasNoDia = (d: string) => consultas.filter((c) => c.data === d && (c.status === 'AGENDADA' || c.status === 'CONFIRMADA')).sort(porHorario)
+  const diaDaLista = restantes.length ? dia : (Array.from({ length: 7 }, (_, i) => somarDias(dia, i + 1)).find((d) => agendadasNoDia(d).length) ?? dia)
+  const proximas = diaDaLista === dia ? restantes : agendadasNoDia(diaDaLista)
 
-  const ativas = listarInternacoes({ status: 'ATIVA' })
   const altasHoje = ativas.filter((i) => i.dataPrevistaAlta <= dia)
   const altasProximas = ativas
     .filter((i) => i.dataPrevistaAlta <= somarDias(dia, 1))
     .sort((a, b) => a.dataPrevistaAlta.localeCompare(b.dataPrevistaAlta))
 
-  const quartos = listarQuartos()
   const operacionais = quartos.filter((q) => !q.bloqueio)
   const capacidade = operacionais.reduce((s, q) => s + q.capacidadeMaxima, 0)
-  const ocupadas = operacionais.reduce((s, q) => s + q.ocupacao, 0)
+  const ocupadas = operacionais.reduce((s, q) => s + q.ocupacaoAtual, 0)
   const andares = [...new Set(quartos.map((q) => q.andar))].sort()
 
   const diaSemana = diasSemana[indiceDiaSemana(dia)].valor
-  const profissionais = listarProfissionais()
+  const profissionais = todosProfissionais.filter((p) => p.ativo)
   const atendendoAgora = profissionais.filter((p) =>
     p.disponibilidades.some((j) => j.diaSemana === diaSemana && minutos(j.horaInicio) <= agora && agora < minutos(j.horaFim)),
   )
@@ -76,7 +84,7 @@ export function Painel() {
           icone={<CalendarDays />}
           para="/consultas"
           valor={<CountUp to={consultasHoje.length} duration={0.9} />}
-          detalhe={`${atendidas} realizadas · ${restantes.length} a seguir`}
+          detalhe={`${plural(atendidas, 'concluída', 'concluídas')} · ${restantes.length} a seguir`}
         >
           <BarraProgresso valor={atendidas} total={consultasHoje.length} limiteAlerta={2} />
         </Metrica>
@@ -91,7 +99,7 @@ export function Painel() {
           rotulo="Ocupação"
           icone={<DoorOpen />}
           para="/quartos"
-          valor={<CountUp to={Math.round((ocupadas / capacidade) * 100)} duration={0.9} />}
+          valor={<CountUp to={capacidade ? Math.round((ocupadas / capacidade) * 100) : 0} duration={0.9} />}
           unidade="%"
           detalhe={`${ocupadas} de ${capacidade} vagas · ${plural(quartos.length - operacionais.length, 'quarto bloqueado', 'quartos bloqueados')}`}
         >
@@ -114,7 +122,7 @@ export function Painel() {
           <CabecalhoCartao
             titulo="Próximas consultas"
             descricao={
-              diaDaLista === dia ? 'Agendadas para hoje, em ordem de horário' : `A agenda de hoje terminou · ${diaDaSemana(diaDaLista)}, ${formatarDiaMes(diaDaLista)}`
+              diaDaLista === dia ? 'Pela frente hoje, em ordem de horário' : `A agenda de hoje terminou · ${diaDaSemana(diaDaLista)}, ${formatarDiaMes(diaDaLista)}`
             }
             acoes={
               <BotaoLink to={diaDaLista === dia ? '/consultas' : `/consultas?data=${diaDaLista}`} variante="fantasma" tamanho="sm" iconeDireita={<ArrowRight />}>
@@ -127,8 +135,7 @@ export function Painel() {
           ) : (
             <ul className={s.lista}>
               {proximas.slice(0, 8).map((c, i) => {
-                const paciente = buscarPaciente(c.pacienteId)!
-                const prof = buscarProfissional(c.profissionalId)!
+                const prof = profissionalPorId(c.profissionalId)
                 const proxima = i === 0 && diaDaLista === dia
                 return (
                   <li key={c.id}>
@@ -137,10 +144,10 @@ export function Painel() {
                         <Horario c={c} className={proxima ? s.horarioProxima : undefined} />
                         {proxima && <p className={s.rotuloProxima}>Próxima</p>}
                       </div>
-                      <Pessoa nome={paciente.nome} detalhe={c.motivo} className={s.pessoa} />
+                      <Pessoa nome={nomeDoPaciente(c.pacienteId)} detalhe={c.motivo} className={s.pessoa} />
                       <div className={s.profissional}>
-                        <p className={s.profissionalNome}>{prof.nome}</p>
-                        <p className={s.profissionalEspecialidade}>{nomeEspecialidade(prof)}</p>
+                        <p className={s.profissionalNome}>{prof?.nome}</p>
+                        <p className={s.profissionalEspecialidade}>{prof && nomeEspecialidade(prof)}</p>
                       </div>
                       <SeloConsulta status={c.status} />
                     </Link>
@@ -161,7 +168,7 @@ export function Painel() {
         </div>
 
         <div className={s.lateral}>
-          <PainelChamada consultas={proximas} rotulo={diaDaLista === dia ? 'Ao vivo' : `${diaDaSemana(diaDaLista).split('-')[0]} ${formatarDiaMes(diaDaLista)}`} />
+          <PainelChamada consultas={proximas} nomeDoPaciente={nomeDoPaciente} nomeDoProfissional={(id) => profissionalPorId(id)?.nome ?? ''} rotulo={diaDaLista === dia ? 'Ao vivo' : `${diaDaSemana(diaDaLista).split('-')[0]} ${formatarDiaMes(diaDaLista)}`} />
           <Cartao>
             <CabecalhoCartao
               titulo="Ocupação por andar"
@@ -176,7 +183,7 @@ export function Painel() {
                 const qs = quartos.filter((q) => q.andar === andar)
                 const ops = qs.filter((q) => !q.bloqueio)
                 const cap = ops.reduce((s, q) => s + q.capacidadeMaxima, 0)
-                const oc = ops.reduce((s, q) => s + q.ocupacao, 0)
+                const oc = ops.reduce((s, q) => s + q.ocupacaoAtual, 0)
                 const tipos = [...new Set(qs.map((q) => tiposQuarto[q.tipo].rotulo))].join(' · ')
                 return (
                   <li key={andar} className={s.andar}>
@@ -192,7 +199,7 @@ export function Painel() {
                       {qs.map((q) => (
                         <Link key={q.id} to={`/quartos/${q.id}`} className={s.quarto} title={`Quarto ${q.numero}`}>
                           <span className={s.quartoNumero}>{q.numero}</span>
-                          <PontosOcupacao ocupacao={q.ocupacao} capacidade={q.capacidadeMaxima} situacao={q.situacao} tamanho="sm" />
+                          <PontosOcupacao ocupacao={q.ocupacaoAtual} capacidade={q.capacidadeMaxima} situacao={q.situacao} tamanho="sm" />
                         </Link>
                       ))}
                     </div>
@@ -209,13 +216,12 @@ export function Painel() {
             ) : (
               <ul className={s.lista}>
                 {altasProximas.map((i) => {
-                  const p = buscarPaciente(i.pacienteId)!
-                  const q = buscarQuarto(i.quartoId)!
+                  const q = quartos.find((x) => x.id === i.quartoId)
                   const atrasada = i.dataPrevistaAlta < dia
                   return (
                     <li key={i.id}>
                       <Link to={`/internacoes/${i.id}`} className={s.linhaAlta}>
-                        <Pessoa nome={p.nome} tamanho="sm" detalhe={`Quarto ${q.numero}`} className={s.pessoa} />
+                        <Pessoa nome={i.paciente.nome} tamanho="sm" detalhe={`Quarto ${q?.numero ?? i.quartoId}`} className={s.pessoa} />
                         <span className={cn(s.prazo, atrasada ? s.prazoAtrasada : i.dataPrevistaAlta === dia ? s.prazoHoje : s.prazoFuturo)}>
                           {atrasada ? 'atrasada' : relativo(i.dataPrevistaAlta)}
                         </span>

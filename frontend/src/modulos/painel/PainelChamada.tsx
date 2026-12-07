@@ -1,29 +1,33 @@
 import { useState } from 'react'
 import SplitFlapText from '@/ds/react-bits/SplitFlapText'
 import type { Consulta } from '@/tipos/dominio'
-import { buscarPaciente, buscarProfissional } from '@/api'
 import { normalizar } from '@/lib/formato'
 import { cn } from '@/lib/cn'
 import s from './PainelChamada.module.css'
 
 const LARGURA = 15
 
-/**
- * Nome como aparece num painel de sala de espera: primeiro nome e iniciais.
- * "Lívia Andrade Faria" → "LIVIA AF". Ninguém lê o nome completo de outra pessoa na TV da recepção.
- */
 function nomeDePainel(nome: string): string {
   const [primeiro, ...resto] = normalizar(nome).toUpperCase().split(' ')
   return `${primeiro.slice(0, 8)} ${resto.map((p) => p[0]).join('')}`.trim()
 }
 
-/** O letreiro de chamada da recepção: as próximas consultas giram nas plaquinhas. */
-export function PainelChamada({ consultas, rotulo }: { consultas: Consulta[]; rotulo: string }) {
+export function PainelChamada({
+  consultas,
+  rotulo,
+  nomeDoPaciente,
+  nomeDoProfissional,
+}: {
+  consultas: Consulta[]
+  rotulo: string
+  nomeDoPaciente: (id: number) => string
+  nomeDoProfissional: (id: number) => string
+}) {
   const fila = consultas.slice(0, 4)
   const [atual, setAtual] = useState(0)
-  const frases = fila.map((c) => `${c.horario} ${nomeDePainel(buscarPaciente(c.pacienteId)!.nome)}`.slice(0, LARGURA))
+  const frases = fila.map((c) => `${c.horario} ${nomeDePainel(nomeDoPaciente(c.pacienteId))}`.slice(0, LARGURA))
   const consulta = fila[atual]
-  const prof = consulta && buscarProfissional(consulta.profissionalId)
+  const prof = consulta && nomeDoProfissional(consulta.profissionalId)
 
   return (
     <section className={s.placa} aria-label="Painel de chamada">
@@ -58,7 +62,7 @@ export function PainelChamada({ consultas, rotulo }: { consultas: Consulta[]; ro
           </div>
           <div className={s.legenda}>
             <div className={s.legendaTexto} aria-live="polite">
-              <p className={s.legendaProf}>{prof?.nome}</p>
+              <p className={s.legendaProf}>{prof}</p>
               <p className={s.legendaMotivo}>{consulta?.motivo}</p>
             </div>
             <div className={s.posicoes} aria-hidden>

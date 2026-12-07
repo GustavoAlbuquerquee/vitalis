@@ -28,6 +28,7 @@ public class QuartoRegistro {
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private SituacaoQuarto bloqueio;
+    private Boolean ativo;
 
     protected QuartoRegistro() {
     }
@@ -40,12 +41,16 @@ public class QuartoRegistro {
         registro.capacidadeMaxima = quarto.getCapacidadeMaxima();
         registro.tipo = quarto.getTipo();
         registro.bloqueio = quarto.getBloqueio();
+        registro.ativo = quarto.isAtivo();
         return registro;
     }
 
     public Quarto paraModelo() {
         Quarto quarto = new Quarto(id, numero, andar, capacidadeMaxima, tipo);
         quarto.definirBloqueio(bloqueio);
+        if (Boolean.FALSE.equals(ativo)) {
+            quarto.desativar();
+        }
         return quarto;
     }
 

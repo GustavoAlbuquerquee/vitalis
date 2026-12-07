@@ -65,8 +65,8 @@ public class IndicadorService {
     }
 
     public OcupacaoQuartosResponse ocupacaoQuartos() {
-        List<Quarto> todos = quartos.todos();
-        Map<SituacaoQuarto, Long> porSituacao = agruparQuartos(Filtros.todos(), Quarto::getSituacao);
+        List<Quarto> todos = quartos.consultar(QuartoService.ATIVO, QuartoService.POR_NUMERO, Function.identity());
+        Map<SituacaoQuarto, Long> porSituacao = agruparQuartos(QuartoService.ATIVO, Quarto::getSituacao);
         Map<Boolean, Long> disponibilidade = todos.stream()
                 .collect(Collectors.partitioningBy(Quarto::estaDisponivel, Collectors.counting()));
         long bloqueados = Filtros.contar(todos, BLOQUEADO);

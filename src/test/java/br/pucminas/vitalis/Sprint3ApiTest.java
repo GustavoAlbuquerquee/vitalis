@@ -87,10 +87,14 @@ class Sprint3ApiTest {
         postar("/consultas", consulta("ROTINA", bruno, clinica, "09:00"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("ATENDIMENTO_INDISPONIVEL"))
-                .andExpect(jsonPath("$.mensagem", containsString("profissional")));
+                .andExpect(jsonPath("$.mensagem", containsString("profissional")))
+                .andExpect(jsonPath("$.detalhes[0]")
+                        .value("Escolha outro horário ou outro profissional livre neste período"));
         postar("/consultas", consulta("ROTINA", ana, outraClinica, "09:15"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.mensagem", containsString("paciente")));
+                .andExpect(jsonPath("$.mensagem", containsString("paciente")))
+                .andExpect(jsonPath("$.detalhes[0]")
+                        .value("Escolha um horário em que o paciente não tenha outra consulta ou cirurgia marcada"));
     }
 
     @Test
@@ -124,7 +128,9 @@ class Sprint3ApiTest {
                 .put("dataHoraPrevista", data + "T14:30:00"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("ATENDIMENTO_INDISPONIVEL"))
-                .andExpect(jsonPath("$.mensagem", containsString("SC-API")));
+                .andExpect(jsonPath("$.mensagem", containsString("SC-API")))
+                .andExpect(jsonPath("$.detalhes[0]")
+                        .value("Escolha outra sala cirúrgica ou outro horário para o procedimento"));
     }
 
     @Test

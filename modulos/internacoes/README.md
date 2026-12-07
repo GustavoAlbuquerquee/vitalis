@@ -20,7 +20,7 @@ stateDiagram-v2
     [*] --> ATIVA: internar()
     ATIVA --> TRANSFERIDA: transferirPara(outroQuarto)
     ATIVA --> ALTA_CONCEDIDA: registrarAlta()
-    ATIVA --> CANCELADA: internação indevida
+    ATIVA --> CANCELADA: cancelar()
     ALTA_CONCEDIDA --> [*]
     CANCELADA --> [*]
 ```
@@ -37,6 +37,15 @@ nova internação ativa no quarto de destino, mantendo paciente e profissional.
 | — | Um paciente não pode ter duas internações ativas ao mesmo tempo | `validarPacienteSemInternacaoAtiva()` |
 | — | A data efetiva de alta nunca é anterior à data de entrada | `AltaInvalidaException` |
 | **RN6** | A internação encerrada permanece no histórico | Status `ALTA_CONCEDIDA` em vez de exclusão |
+| **RN19** | O cancelamento de uma internação ativa libera a vaga | `Internacao.cancelar()` e `Quarto.liberar()`; só `ATIVA` pode ser cancelada (`TransicaoInvalidaException`, `409`) |
+
+### Cancelamento
+
+`PATCH /internacoes/{id}/cancelamento` desfaz uma internação registrada por
+engano. A internação passa a `CANCELADA`, guarda em `dataEfetivaAlta` o momento
+do cancelamento (ou a `dataEntrada`, se a entrada estava no futuro) e o leito é
+liberado. O registro continua no histórico. Ao reiniciar a API, a internação
+cancelada é restaurada com `cancelar()` e não volta a ocupar o quarto.
 
 ### A transação da internação
 
@@ -58,8 +67,10 @@ adotar persistência, a operação deverá usar uma transação do banco.
 |---|---|---|
 | `POST` | `/internacoes` | Interna um paciente |
 | `GET` | `/internacoes/{id}` | Busca por identificador |
-| `GET` | `/internacoes?status=ATIVA` | Lista, tipicamente as ativas |
+| `GET` | `/internacoes?status=ATIVA&quartoId=&pacienteId=` | Lista, tipicamente as ativas |
+| `GET` | `/internacoes/historico?pacienteId=` | Entrada, saída e quarto de cada internação |
 | `PATCH` | `/internacoes/{id}/alta` | Registra a alta e libera o leito |
+| `PATCH` | `/internacoes/{id}/cancelamento` | Cancela a internação ativa e libera o leito |
 | `PATCH` | `/internacoes/{id}/transferencia` | Move o paciente para outro quarto |
 
 ## Dependências

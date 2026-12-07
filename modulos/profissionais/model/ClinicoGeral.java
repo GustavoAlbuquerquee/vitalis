@@ -17,6 +17,11 @@ public class ClinicoGeral extends ProfissionalSaude {
     @Override
     public String getTipo() { return TipoProfissional.CLINICO_GERAL.name(); }
 
+    @Override
+    public boolean atuaNaArea(Especialidade area) {
+        return area == Especialidade.CLINICA_GERAL;
+    }
+
     public Encaminhamento encaminhar(Long pacienteId, Especialidade especialidade, String motivo) {
         if (pacienteId == null || especialidade == null || especialidade == Especialidade.CLINICA_GERAL
                 || motivo == null || motivo.trim().isEmpty()) {

@@ -5,9 +5,7 @@ import {
   BarraProgresso,
   Botao,
   CabecalhoPagina,
-  Campo,
   Cartao,
-  Entrada,
   EstadoVazio,
   Etiqueta,
   Metrica,
@@ -16,14 +14,17 @@ import {
   Pilulas,
   LeitosOcupacao,
   Selecao,
-  usePrototipo,
+  useAviso,
 } from '@/ds'
 import { SeloQuarto } from '@/componentes/dominio'
-import { buscarPaciente, listarInternacoes, listarQuartos, type QuartoComOcupacao } from '@/api'
-import type { SituacaoQuarto, TipoQuarto } from '@/tipos/dominio'
+import { ErroApi, EstadoDaCarga } from '@/componentes/ErroApi'
+import { api } from '@/api/vitalis'
+import { useAcao, useCarregar } from '@/api/useCarregar'
+import type { Quarto, SituacaoQuarto, TipoQuarto } from '@/tipos/dominio'
 import { plural } from '@/lib/formato'
 import { situacaoQuarto, tiposQuarto } from '@/lib/rotulos'
 import { cn } from '@/lib/cn'
+import { CamposQuarto, validarQuarto } from './CamposQuarto'
 import s from './MapaQuartos.module.css'
 
 type FiltroSituacao = SituacaoQuarto | 'TODOS'
@@ -37,31 +38,28 @@ export function MapaQuartos() {
   const [novoAberto, setNovoAberto] = useState(false)
   const fecharNovo = useCallback(() => setNovoAberto(false), [])
 
-  const quartos = listarQuartos()
-  const ativas = listarInternacoes({ status: 'ATIVA' })
-  const ocupantes = (quartoId: number) =>
-    ativas
-      .filter((i) => i.quartoId === quartoId)
-      .map((i) => buscarPaciente(i.pacienteId)?.nome.split(' ')[0])
-      .filter(Boolean) as string[]
+  const carga = useCarregar(() => Promise.all([api.todosOsQuartos(), api.internacoes({ status: 'ATIVA' })]), [])
+  const [todos, ativas] = carga.dados ?? [[], []]
+  const quartos = todos.filter((q) => q.ativo)
+  const ocupantes = (quartoId: number) => ativas.filter((i) => i.quartoId === quartoId).map((i) => i.paciente.nome.split(' ')[0])
 
   const operacionais = quartos.filter((q) => !q.bloqueio)
   const capacidade = operacionais.reduce((t, q) => t + q.capacidadeMaxima, 0)
-  const ocupadas = operacionais.reduce((t, q) => t + q.ocupacao, 0)
-  const vagas = operacionais.reduce((t, q) => t + q.vagas, 0)
+  const ocupadas = operacionais.reduce((t, q) => t + q.ocupacaoAtual, 0)
+  const vagas = operacionais.reduce((t, q) => t + q.vagasDisponiveis, 0)
   const lotados = quartos.filter((q) => q.situacao === 'OCUPADO').length
   const emManutencao = quartos.filter((q) => q.situacao === 'MANUTENCAO').length
   const interditados = quartos.filter((q) => q.situacao === 'INTERDITADO').length
 
-  const doTipo = quartos.filter((q) => !tipo || q.tipo === tipo)
-  const filtrados = doTipo.filter((q) => situacao === 'TODOS' || q.situacao === situacao)
-  const andares = [...new Set(filtrados.map((q) => q.andar))].sort()
+  const doTipo = todos.filter((q) => !tipo || q.tipo === tipo)
+  const filtrados = doTipo.filter((q) => (situacao === 'TODOS' ? q.ativo : q.situacao === situacao))
+  const andares = [...new Set(filtrados.map((q) => q.andar))].sort((a, b) => a - b)
 
   return (
     <Pagina>
       <CabecalhoPagina
         titulo="Quartos"
-        descricao="Situação derivada da ocupação — nunca digitada."
+        descricao="Situação derivada da ocupação, nunca digitada."
         acoes={
           <Botao icone={<Plus />} onClick={() => setNovoAberto(true)}>
             Novo quarto
@@ -90,7 +88,7 @@ export function MapaQuartos() {
           valor={situacao}
           aoMudar={setSituacao}
           opcoes={[
-            { valor: 'TODOS' as FiltroSituacao, rotulo: 'Todos', contagem: doTipo.length },
+            { valor: 'TODOS' as FiltroSituacao, rotulo: 'Ativos', contagem: doTipo.filter((q) => q.ativo).length },
             ...situacoes.map((sit) => ({ valor: sit as FiltroSituacao, rotulo: situacaoQuarto[sit].rotulo, contagem: doTipo.filter((q) => q.situacao === sit).length })),
           ]}
         />
@@ -108,7 +106,9 @@ export function MapaQuartos() {
 
       <Legenda />
 
-      {filtrados.length === 0 ? (
+      {!carga.dados ? (
+        <EstadoDaCarga erro={carga.erro} carregando />
+      ) : filtrados.length === 0 ? (
         <Cartao className={s.vazio}>
           <EstadoVazio
             icone={<SearchX />}
@@ -132,7 +132,7 @@ export function MapaQuartos() {
             const doAndar = filtrados.filter((q) => q.andar === andar)
             const todosDoAndar = quartos.filter((q) => q.andar === andar && !q.bloqueio)
             const cap = todosDoAndar.reduce((t, q) => t + q.capacidadeMaxima, 0)
-            const oc = todosDoAndar.reduce((t, q) => t + q.ocupacao, 0)
+            const oc = todosDoAndar.reduce((t, q) => t + q.ocupacaoAtual, 0)
             return (
               <section key={andar} aria-labelledby={`andar-${andar}`}>
                 <div className={s.andarTopo}>
@@ -156,13 +156,13 @@ export function MapaQuartos() {
         </div>
       )}
 
-      {novoAberto && <ModalNovoQuarto quartos={quartos} aoFechar={fecharNovo} />}
+      {novoAberto && <ModalNovoQuarto quartos={todos} aoFechar={fecharNovo} aoConcluir={carga.recarregar} />}
     </Pagina>
   )
 }
 
-function BlocoQuarto({ quarto: q, ocupantes }: { quarto: QuartoComOcupacao; ocupantes: string[] }) {
-  const bloqueado = Boolean(q.bloqueio)
+function BlocoQuarto({ quarto: q, ocupantes }: { quarto: Quarto; ocupantes: string[] }) {
+  const bloqueado = Boolean(q.bloqueio) || !q.ativo
   return (
     <Link
       to={`/quartos/${q.id}`}
@@ -178,14 +178,14 @@ function BlocoQuarto({ quarto: q, ocupantes }: { quarto: QuartoComOcupacao; ocup
           <Etiqueta>{tiposQuarto[q.tipo].rotulo}</Etiqueta>
         </div>
         <div className={s.ocupacao}>
-          <LeitosOcupacao ocupacao={q.ocupacao} capacidade={q.capacidadeMaxima} situacao={q.situacao} />
+          <LeitosOcupacao ocupacao={q.ocupacaoAtual} capacidade={q.capacidadeMaxima} situacao={q.situacao} />
           <p className={cn(s.ocupacaoTexto, 'tabular')}>
-            {q.ocupacao}/{q.capacidadeMaxima} · {bloqueado ? 'sem vagas' : plural(q.vagas, 'vaga')}
+            {q.ocupacaoAtual}/{q.capacidadeMaxima} · {bloqueado ? 'sem vagas' : plural(q.vagasDisponiveis, 'vaga')}
           </p>
         </div>
         <SeloQuarto situacao={q.situacao} />
         <p className={s.ocupantes} title={ocupantes.join(', ') || undefined}>
-          {ocupantes.length ? ocupantes.join(', ') : bloqueado ? 'Não recebe pacientes' : 'Nenhum paciente'}
+          {ocupantes.length ? ocupantes.join(', ') : !q.ativo ? 'Quarto desativado' : bloqueado ? 'Não recebe pacientes' : 'Nenhum paciente'}
         </p>
       </div>
     </Link>
@@ -215,29 +215,31 @@ function Legenda() {
   )
 }
 
-function ModalNovoQuarto({ quartos, aoFechar }: { quartos: QuartoComOcupacao[]; aoFechar: () => void }) {
-  const prototipo = usePrototipo()
+function ModalNovoQuarto({ quartos, aoFechar, aoConcluir }: { quartos: Quarto[]; aoFechar: () => void; aoConcluir: () => void }) {
+  const avisar = useAviso()
+  const envio = useAcao()
   const idForm = useId()
-  const [numero, setNumero] = useState('')
-  const [andar, setAndar] = useState('')
-  const [capacidade, setCapacidade] = useState('1')
-  const [tipo, setTipo] = useState<TipoQuarto>('ENFERMARIA')
+  const [dados, setDados] = useState({ numero: '', andar: '', capacidade: '2', tipo: 'ENFERMARIA' as TipoQuarto })
   const [tentou, setTentou] = useState(false)
 
-  const duplicado = quartos.some((q) => q.numero === numero.trim())
-  const erros = {
-    numero: !numero.trim() ? 'Informe o número do quarto.' : duplicado ? 'Já existe um quarto com este número.' : undefined,
-    andar: andar === '' || !Number.isInteger(Number(andar)) ? 'Informe o andar.' : undefined,
-    capacidade: !Number.isInteger(Number(capacidade)) || Number(capacidade) <= 0 ? 'A capacidade máxima deve ser maior que zero.' : undefined,
+  const duplicado = quartos.some((q) => q.numero === dados.numero.trim())
+  const erros = validarQuarto(dados)
+  const mostrar = {
+    numero: duplicado ? 'Já existe um quarto com este número.' : tentou ? erros.numero : undefined,
+    andar: tentou ? erros.andar : undefined,
+    capacidade: tentou ? erros.capacidade : undefined,
   }
-  const mostrar = (c: keyof typeof erros) => (tentou || (c === 'numero' && duplicado) ? erros[c] : undefined)
 
   const enviar = (e: FormEvent) => {
     e.preventDefault()
     setTentou(true)
     if (Object.values(erros).some(Boolean)) return
-    prototipo('Quarto cadastrado')
-    aoFechar()
+    envio.executar(async () => {
+      const criado = await api.cadastrarQuarto({ numero: dados.numero.trim(), andar: Number(dados.andar), capacidadeMaxima: Number(dados.capacidade), tipo: dados.tipo })
+      avisar({ titulo: 'Quarto cadastrado', descricao: `Quarto ${criado.numero} com ${plural(criado.capacidadeMaxima, 'leito')}, gravado pela API.` })
+      aoFechar()
+      aoConcluir()
+    })
   }
 
   return (
@@ -249,33 +251,15 @@ function ModalNovoQuarto({ quartos, aoFechar }: { quartos: QuartoComOcupacao[]; 
       rodape={
         <>
           <Botao onClick={aoFechar}>Cancelar</Botao>
-          <Botao type="submit" form={idForm} variante="primario" icone={<Plus />}>
+          <Botao type="submit" form={idForm} variante="primario" icone={<Plus />} carregando={envio.enviando}>
             Cadastrar quarto
           </Botao>
         </>
       }
     >
       <form id={idForm} onSubmit={enviar} noValidate className={s.formulario}>
-        <Campo rotulo="Número" obrigatorio erro={mostrar('numero')} ajuda="Único no hospital.">
-          {(p) => <Entrada {...p} mono value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="Ex.: 207" required />}
-        </Campo>
-        <Campo rotulo="Andar" obrigatorio erro={mostrar('andar')}>
-          {(p) => <Entrada {...p} type="number" inputMode="numeric" mono value={andar} onChange={(e) => setAndar(e.target.value)} required />}
-        </Campo>
-        <Campo rotulo="Capacidade máxima" obrigatorio erro={mostrar('capacidade')} ajuda="Pacientes ao mesmo tempo (RN5).">
-          {(p) => <Entrada {...p} type="number" inputMode="numeric" min={1} mono value={capacidade} onChange={(e) => setCapacidade(e.target.value)} required />}
-        </Campo>
-        <Campo rotulo="Tipo" obrigatorio>
-          {(p) => (
-            <Selecao {...p} value={tipo} onChange={(e) => setTipo(e.target.value as TipoQuarto)}>
-              {tipos.map((t) => (
-                <option key={t} value={t}>
-                  {tiposQuarto[t].rotulo}
-                </option>
-              ))}
-            </Selecao>
-          )}
-        </Campo>
+        <CamposQuarto dados={dados} aoMudar={(campo, valor) => setDados((d) => ({ ...d, [campo]: valor }))} erros={mostrar} />
+        <ErroApi erro={envio.erro} />
       </form>
     </Modal>
   )

@@ -3,8 +3,10 @@ package br.pucminas.vitalis.profissionais.service;
 import br.pucminas.vitalis.comum.repository.Armazem;
 import br.pucminas.vitalis.comum.service.ConflitoDisponibilidadeException;
 import br.pucminas.vitalis.comum.service.DadosInvalidosException;
+import br.pucminas.vitalis.comum.service.Filtros;
 import br.pucminas.vitalis.comum.service.RecursoNaoEncontradoException;
 import br.pucminas.vitalis.comum.service.RegistroProfissionalDuplicadoException;
+import br.pucminas.vitalis.pacientes.service.PacienteAtendimentoService;
 import br.pucminas.vitalis.profissionais.dto.ProfissionalRequest;
 import br.pucminas.vitalis.profissionais.dto.AgendaProfissionalResponse;
 import br.pucminas.vitalis.profissionais.model.Cirurgiao;
@@ -31,28 +33,42 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Service
 public class ProfissionalCadastroService implements ProfissionalService {
+
+    public static final Comparator<ProfissionalSaude> POR_NOME =
+            Comparator.comparing(ProfissionalSaude::getNome).thenComparing(ProfissionalSaude::getId);
+    public static final Predicate<ProfissionalSaude> ATIVO = ProfissionalSaude::isAtivo;
 
     private final Map<Long, ProfissionalSaude> profissionais = new ConcurrentHashMap<>();
     private final Map<Long, List<Encaminhamento>> encaminhamentos = new ConcurrentHashMap<>();
     private final AtomicLong ids = new AtomicLong();
     private final AtomicLong disponibilidadeIds = new AtomicLong();
     private final Armazem<ProfissionalRegistro> armazem;
+    private final PacienteAtendimentoService pacientes;
 
     public ProfissionalCadastroService() {
-        this(Armazem.<ProfissionalRegistro>volatil());
+        this(id -> {
+            throw new RecursoNaoEncontradoException("Paciente", id);
+        });
+    }
+
+    public ProfissionalCadastroService(PacienteAtendimentoService pacientes) {
+        this(Armazem.<ProfissionalRegistro>volatil(), pacientes);
     }
 
     @Autowired
-    public ProfissionalCadastroService(ProfissionalRegistroRepository armazem) {
-        this((Armazem<ProfissionalRegistro>) armazem);
+    public ProfissionalCadastroService(ProfissionalRegistroRepository armazem, PacienteAtendimentoService pacientes) {
+        this((Armazem<ProfissionalRegistro>) armazem, pacientes);
     }
 
-    private ProfissionalCadastroService(Armazem<ProfissionalRegistro> armazem) {
+    private ProfissionalCadastroService(Armazem<ProfissionalRegistro> armazem, PacienteAtendimentoService pacientes) {
         this.armazem = armazem;
+        this.pacientes = pacientes;
         for (ProfissionalRegistro registro : armazem.todos()) {
             ids.accumulateAndGet(registro.getId(), Math::max);
             ProfissionalSaude profissional = registro.paraModelo();
@@ -87,7 +103,9 @@ public class ProfissionalCadastroService implements ProfissionalService {
         atual.setRegistroProfissional(validado.getRegistroProfissional());
         atual.setTelefone(validado.getTelefone());
         atual.setEmail(validado.getEmail());
-        atual.setAtivo(validado.isAtivo());
+        if (request.getAtivo() != null) {
+            atual.setAtivo(request.getAtivo());
+        }
         if (atual instanceof Especialista) {
             ((Especialista) atual).setEspecialidade(((Especialista) validado).getEspecialidade());
         } else if (atual instanceof Cirurgiao) {
@@ -110,15 +128,27 @@ public class ProfissionalCadastroService implements ProfissionalService {
         return buscar(id);
     }
 
+    public static Predicate<ProfissionalSaude> naArea(Especialidade area) {
+        return area == null ? Filtros.<ProfissionalSaude>todos() : profissional -> profissional.atuaNaArea(area);
+    }
+
+    public <R> List<R> consultar(Predicate<? super ProfissionalSaude> criterio,
+                                 Comparator<? super ProfissionalSaude> ordem,
+                                 Function<? super ProfissionalSaude, ? extends R> projecao) {
+        return Filtros.aplicar(profissionais.values(), criterio, ordem, projecao);
+    }
+
     public List<ProfissionalSaude> listar(Especialidade especialidade, TipoProfissional tipo) {
-        return profissionais.values().stream()
-                .filter(p -> tipo == null || tipo.name().equals(p.getTipo()))
-                .filter(p -> especialidade == null
-                        || (p instanceof Especialista
-                        && ((Especialista) p).getEspecialidade() == especialidade)
-                        || (p instanceof ClinicoGeral && especialidade == Especialidade.CLINICA_GERAL))
-                .sorted(Comparator.comparing(ProfissionalSaude::getNome))
-                .collect(Collectors.toList());
+        Predicate<ProfissionalSaude> criterio = Filtros.<ProfissionalSaude, String>igual(
+                        ProfissionalSaude::getTipo, tipo == null ? null : tipo.name())
+                .and(naArea(especialidade));
+        return consultar(criterio, POR_NOME, Function.identity());
+    }
+
+    public synchronized void desativar(Long id) {
+        ProfissionalSaude profissional = buscar(id);
+        profissional.desativar();
+        persistir(profissional);
     }
 
     public synchronized Disponibilidade adicionarDisponibilidade(Long id, DisponibilidadeRequest request) {
@@ -145,6 +175,7 @@ public class ProfissionalCadastroService implements ProfissionalService {
             throw new DadosInvalidosException("Somente o clínico geral pode encaminhar pacientes",
                     java.util.Collections.singletonList("profissionalId: tipo incompatível"));
         }
+        pacientes.buscarPorId(request.getPacienteId());
         Encaminhamento encaminhamento;
         try {
             encaminhamento = ((ClinicoGeral) profissional).encaminhar(
@@ -174,14 +205,15 @@ public class ProfissionalCadastroService implements ProfissionalService {
 
     private ProfissionalSaude criar(Long id, ProfissionalRequest request) {
         TipoProfissional tipo = request.getTipo();
+        boolean ativo = !Boolean.FALSE.equals(request.getAtivo());
         if (tipo == TipoProfissional.CLINICO_GERAL) {
             return new ClinicoGeral(id, request.getNome(), request.getRegistroProfissional(),
-                    request.getTelefone(), request.getEmail(), request.isAtivo());
+                    request.getTelefone(), request.getEmail(), ativo);
         }
         if (tipo == TipoProfissional.ESPECIALISTA) {
             try {
                 return new Especialista(id, request.getNome(), request.getRegistroProfissional(),
-                        request.getTelefone(), request.getEmail(), request.isAtivo(), request.getEspecialidade());
+                        request.getTelefone(), request.getEmail(), ativo, request.getEspecialidade());
             } catch (IllegalArgumentException exception) {
                 throw new DadosInvalidosException(exception.getMessage(), java.util.Collections.<String>emptyList());
             }
@@ -191,7 +223,7 @@ public class ProfissionalCadastroService implements ProfissionalService {
                     java.util.Collections.singletonList("areaCirurgica: obrigatório"));
         }
         return new Cirurgiao(id, request.getNome(), request.getRegistroProfissional(),
-                request.getTelefone(), request.getEmail(), request.isAtivo(), request.getAreaCirurgica());
+                request.getTelefone(), request.getEmail(), ativo, request.getAreaCirurgica());
     }
 
     private void persistir(ProfissionalSaude profissional) {

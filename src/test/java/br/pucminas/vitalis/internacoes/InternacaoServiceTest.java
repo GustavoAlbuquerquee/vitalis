@@ -110,7 +110,7 @@ class InternacaoServiceTest {
         request.setNumero(numero);
         request.setAndar(2);
         request.setCapacidadeMaxima(capacidade);
-        request.setTipo(TipoQuarto.ENFERMARIA);
+        request.setTipo(capacidade == 1 ? TipoQuarto.APARTAMENTO : TipoQuarto.ENFERMARIA);
         return request;
     }
 

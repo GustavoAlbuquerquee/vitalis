@@ -56,7 +56,7 @@ public final class Cenario {
         }
         return paciente;
     };
-    public final ProfissionalCadastroService profissionais = new ProfissionalCadastroService();
+    public final ProfissionalCadastroService profissionais = new ProfissionalCadastroService(pacientes);
     public final QuartoService quartos = new QuartoService();
     public final InternacaoService internacoes = new InternacaoService(quartos, pacientes, profissionais);
     public final ConsultaRepositoryMemoria repositorioConsultas = new ConsultaRepositoryMemoria();
@@ -166,7 +166,7 @@ public final class Cenario {
         request.setNumero(numero);
         request.setAndar(1);
         request.setCapacidadeMaxima(capacidade);
-        request.setTipo(TipoQuarto.ENFERMARIA);
+        request.setTipo(capacidade == 1 ? TipoQuarto.APARTAMENTO : TipoQuarto.ENFERMARIA);
         return quartos.cadastrar(request);
     }
 

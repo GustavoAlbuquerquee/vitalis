@@ -2,6 +2,7 @@ package br.pucminas.vitalis.pacientes.service;
 
 import br.pucminas.vitalis.comum.model.Endereco;
 import br.pucminas.vitalis.comum.service.DadosInvalidosException;
+import br.pucminas.vitalis.comum.service.PacienteComInternacaoAtivaException;
 import br.pucminas.vitalis.comum.service.RecursoNaoEncontradoException;
 import br.pucminas.vitalis.comum.service.RegistroDuplicadoException;
 import br.pucminas.vitalis.pacientes.dto.EnderecoDTO;
@@ -10,6 +11,8 @@ import br.pucminas.vitalis.pacientes.dto.PacienteResponse;
 import br.pucminas.vitalis.pacientes.dto.PaginaResponse;
 import br.pucminas.vitalis.pacientes.model.Paciente;
 import br.pucminas.vitalis.pacientes.repository.PacienteRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -27,9 +30,16 @@ import java.util.Optional;
 public class PacienteService {
 
     private final PacienteRepository repository;
+    private final PacienteInternacaoService internacoes;
 
     public PacienteService(PacienteRepository repository) {
+        this(repository, pacienteId -> false);
+    }
+
+    @Autowired
+    public PacienteService(PacienteRepository repository, @Lazy PacienteInternacaoService internacoes) {
         this.repository = repository;
+        this.internacoes = internacoes;
     }
 
     /**
@@ -69,7 +79,11 @@ public class PacienteService {
 
     /** Lista apenas pacientes ativos. Desativado some da listagem mas continua acessível por id. */
     public PaginaResponse<PacienteResponse> listar(String nome, String cpf, int pagina, int tamanho) {
-        List<Paciente> encontrados = repository.listar(nome, cpf);
+        return listar(nome, cpf, true, pagina, tamanho);
+    }
+
+    public PaginaResponse<PacienteResponse> listar(String nome, String cpf, boolean ativo, int pagina, int tamanho) {
+        List<Paciente> encontrados = repository.listar(nome, cpf, ativo);
         List<PacienteResponse> resposta = new ArrayList<>(encontrados.size());
         for (Paciente p : encontrados) {
             resposta.add(PacienteResponse.de(p));
@@ -103,6 +117,9 @@ public class PacienteService {
      */
     public void desativar(Long id) {
         Paciente paciente = exigirExistente(id);
+        if (internacoes.possuiInternacaoAtiva(id)) {
+            throw new PacienteComInternacaoAtivaException(paciente.getNome());
+        }
         paciente.desativar();
         repository.salvar(paciente);
     }

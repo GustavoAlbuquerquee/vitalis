@@ -1,12 +1,14 @@
 import { useCallback, useId, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
-import { BedDouble, CalendarDays, CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, Clock, Pencil, Plus } from 'lucide-react'
+import { Archive, BedDouble, CalendarDays, CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, Clock, Forward, Pencil, Plus, UserCheck } from 'lucide-react'
 import {
   Alerta,
+  AreaTexto,
   Avatar,
   Botao,
   BotaoIcone,
   BotaoLink,
+  BotaoSegurar,
   CabecalhoCartao,
   CabecalhoPagina,
   Campo,
@@ -18,58 +20,101 @@ import {
   Modal,
   Pagina,
   Selecao,
-  usePrototipo,
+  useAviso,
 } from '@/ds'
-import { Horario, Pessoa, SeloConsulta, diasInternado, nomeEspecialidade } from '@/componentes/dominio'
+import { Horario, Pessoa, SeloConsulta, SeloProcedimento, diasInternado, nomeEspecialidade } from '@/componentes/dominio'
 import { especialidadeDoProfissional } from '@/dominio/profissionais'
-import { buscarPaciente, buscarProfissional, buscarQuarto, listarConsultas, listarInternacoes, listarProcedimentosDoCirurgiao } from '@/api'
+import { CargaDaPagina, ErroApi } from '@/componentes/ErroApi'
+import { api } from '@/api/vitalis'
+import { useAcao, useCarregar } from '@/api/useCarregar'
 import { conflitaCom } from '@/dominio/regras'
 import { hoje, indiceDiaSemana, minutos, somarDias } from '@/lib/datas'
 import { diaDaSemana, formatarDataHora, formatarDataLonga, formatarTelefone, plural, relativo } from '@/lib/formato'
 import { diasSemana, especialidades } from '@/lib/rotulos'
-import type { DiaSemana, Disponibilidade, ProfissionalSaude, StatusProcedimento } from '@/tipos/dominio'
+import type { Consulta, DiaSemana, Disponibilidade, Encaminhamento, Especialidade, Internacao, Paciente, ProcedimentoCirurgico, ProfissionalSaude } from '@/tipos/dominio'
+import type { DadosProfissional } from '@/tipos/api'
 import { NaoEncontrada } from '@/app/NaoEncontrada'
 import { cn } from '@/lib/cn'
 import s from './DetalheProfissional.module.css'
 
-/** "às segundas", "aos sábados" */
 const nosDias = (d: (typeof diasSemana)[number]) => `${d.valor === 'SABADO' || d.valor === 'DOMINGO' ? 'aos' : 'às'} ${d.rotulo.toLowerCase()}s`
-const statusProcedimento: Record<StatusProcedimento, string> = {
-  AGENDADO: 'Agendado',
-  EM_ANDAMENTO: 'Em andamento',
-  CONCLUIDO: 'Concluído',
-  CANCELADO: 'Cancelado',
-}
 
 const janelasDoDia = (p: ProfissionalSaude, dia: DiaSemana) =>
   p.disponibilidades.filter((j) => j.diaSemana === dia).sort((a, b) => a.horaInicio.localeCompare(b.horaInicio))
 
-export function DetalheProfissional() {
-  const { id } = useParams()
-  const profissional = buscarProfissional(Number(id))
-  if (!profissional) return <NaoEncontrada titulo="Profissional não encontrado" voltarPara="/profissionais" voltarRotulo="Voltar aos profissionais" />
-  return <Ficha key={profissional.id} p={profissional} />
+interface Contexto {
+  p: ProfissionalSaude
+  consultas: Consulta[]
+  internacoes: Internacao[]
+  procedimentos: ProcedimentoCirurgico[]
+  encaminhamentos: Encaminhamento[]
+  pacientes: Paciente[]
 }
 
-function Ficha({ p }: { p: ProfissionalSaude }) {
+export function DetalheProfissional() {
+  const { id } = useParams()
+  const carga = useCarregar(async (): Promise<Contexto> => {
+    const profissionalId = Number(id)
+    const p = await api.profissional(profissionalId)
+    const [consultas, ativas, procedimentos, encaminhamentos, pacientes] = await Promise.all([
+      api.consultas({ profissionalId }),
+      api.internacoes({ status: 'ATIVA' }),
+      p.tipo === 'CIRURGIAO' ? api.procedimentosDoCirurgiao(profissionalId) : Promise.resolve([]),
+      p.tipo === 'CLINICO_GERAL' ? api.encaminhamentos(profissionalId) : Promise.resolve([]),
+      api.pacientes(),
+    ])
+    return { p, consultas, internacoes: ativas.filter((i) => i.profissionalId === profissionalId), procedimentos, encaminhamentos, pacientes }
+  }, [id])
+
+  if (carga.erro?.status === 404) return <NaoEncontrada titulo="Profissional não encontrado" voltarPara="/profissionais" voltarRotulo="Voltar aos profissionais" />
+  if (!carga.dados) return <CargaDaPagina erro={carga.erro} />
+  return <Ficha key={carga.dados.p.id} ctx={carga.dados} recarregar={carga.recarregar} />
+}
+
+function corpoDoProfissional(p: ProfissionalSaude, ativo: boolean): DadosProfissional {
+  return {
+    tipo: p.tipo,
+    nome: p.nome,
+    registroProfissional: p.registroProfissional,
+    telefone: p.telefone,
+    email: p.email,
+    ativo,
+    especialidade: p.tipo === 'ESPECIALISTA' ? p.especialidade : undefined,
+    areaCirurgica: p.tipo === 'CIRURGIAO' ? p.areaCirurgica : undefined,
+  }
+}
+
+function Ficha({ ctx, recarregar }: { ctx: Contexto; recarregar: () => void }) {
+  const { p, consultas, internacoes, procedimentos } = ctx
   const dia = hoje()
+  const avisar = useAviso()
+  const reativacao = useAcao()
+  const [desativar, setDesativar] = useState(false)
+  const fecharDesativar = useCallback(() => setDesativar(false), [])
+  const nomeDoPaciente = (id: number) => ctx.pacientes.find((x) => x.id === id)?.nome ?? `Paciente ${id}`
 
-  const realizadas30 = listarConsultas({ profissionalId: p.id, status: 'REALIZADA' }).filter((c) => c.data >= somarDias(dia, -30) && c.data <= dia).length
-  const agendadas7 = listarConsultas({ profissionalId: p.id, status: 'AGENDADA' }).filter((c) => c.data >= dia && c.data <= somarDias(dia, 7)).length
-  const internacoes = listarInternacoes({ status: 'ATIVA' }).filter((i) => i.profissionalId === p.id)
-  const procedimentos = p.tipo === 'CIRURGIAO' ? listarProcedimentosDoCirurgiao(p.id) : []
+  const concluidas30 = consultas.filter((c) => c.status === 'CONCLUIDA' && c.data >= somarDias(dia, -30) && c.data <= dia).length
+  const agendadas7 = consultas.filter((c) => (c.status === 'AGENDADA' || c.status === 'CONFIRMADA') && c.data >= dia && c.data <= somarDias(dia, 7)).length
 
-  const numeros = p.tipo === 'CIRURGIAO'
-    ? [
-        { rotulo: 'Procedimentos realizados', detalhe: 'Registrados', valor: procedimentos.filter((x) => x.status === 'CONCLUIDO').length },
-        { rotulo: 'Procedimentos agendados', detalhe: 'Próximos registros', valor: procedimentos.filter((x) => x.status === 'AGENDADO').length },
-        { rotulo: 'Em andamento', detalhe: 'Procedimentos', valor: procedimentos.filter((x) => x.status === 'EM_ANDAMENTO').length },
-      ]
-    : [
-        { rotulo: 'Consultas realizadas', detalhe: 'Últimos 30 dias', valor: realizadas30 },
-        { rotulo: 'Consultas agendadas', detalhe: 'Próximos 7 dias', valor: agendadas7 },
-        { rotulo: 'Internações ativas', detalhe: 'Sob responsabilidade', valor: internacoes.length },
-      ]
+  const numeros =
+    p.tipo === 'CIRURGIAO'
+      ? [
+          { rotulo: 'Procedimentos concluídos', detalhe: 'Registrados', valor: procedimentos.filter((x) => x.status === 'CONCLUIDO').length },
+          { rotulo: 'Procedimentos agendados', detalhe: 'Próximos', valor: procedimentos.filter((x) => x.status === 'AGENDADO').length },
+          { rotulo: 'Em andamento', detalhe: 'Procedimentos', valor: procedimentos.filter((x) => x.status === 'EM_ANDAMENTO').length },
+        ]
+      : [
+          { rotulo: 'Consultas concluídas', detalhe: 'Últimos 30 dias', valor: concluidas30 },
+          { rotulo: 'Consultas agendadas', detalhe: 'Próximos 7 dias', valor: agendadas7 },
+          { rotulo: 'Internações ativas', detalhe: 'Sob responsabilidade', valor: internacoes.length },
+        ]
+
+  const reativar = () =>
+    reativacao.executar(async () => {
+      await api.atualizarProfissional(p.id, corpoDoProfissional(p, true))
+      avisar({ titulo: 'Profissional reativado', descricao: `${p.nome} voltou a receber consultas e procedimentos.` })
+      recarregar()
+    })
 
   return (
     <Pagina>
@@ -80,28 +125,52 @@ function Ficha({ p }: { p: ProfissionalSaude }) {
         descricao={
           <span className={s.subtitulo}>
             {nomeEspecialidade(p)}
-            <span className={s.separador} aria-hidden>·</span>
+            <span className={s.separador} aria-hidden>
+              ·
+            </span>
             <span className={cn(s.registro, 'tabular')}>{p.registroProfissional}</span>
           </span>
         }
         acoes={
-          <>
-            <BotaoLink to={`/profissionais/${p.id}/editar`} icone={<Pencil />}>
-              Editar
-            </BotaoLink>
-            {p.tipo !== 'CIRURGIAO' && (
-              <BotaoLink to={`/consultas/nova?profissionalId=${p.id}`} variante="primario" icone={<CalendarPlus />}>
-                Agendar consulta
+          p.ativo ? (
+            <>
+              <Botao variante="fantasma" icone={<Archive />} onClick={() => setDesativar(true)}>
+                Desativar
+              </Botao>
+              <BotaoLink to={`/profissionais/${p.id}/editar`} icone={<Pencil />}>
+                Editar
               </BotaoLink>
-            )}
-          </>
+              {p.tipo !== 'CIRURGIAO' && (
+                <BotaoLink to={`/consultas/nova?profissionalId=${p.id}`} variante="primario" icone={<CalendarPlus />}>
+                  Agendar consulta
+                </BotaoLink>
+              )}
+            </>
+          ) : (
+            <>
+              <BotaoLink to={`/profissionais/${p.id}/editar`} icone={<Pencil />}>
+                Editar
+              </BotaoLink>
+              <Botao variante="primario" icone={<UserCheck />} onClick={reativar} carregando={reativacao.enviando}>
+                Reativar
+              </Botao>
+            </>
+          )
         }
       />
 
+      {!p.ativo && (
+        <Alerta tom="warn" titulo="Profissional desativado" className={s.aviso}>
+          Não recebe consultas novas nem procedimentos e não aparece entre os disponíveis no agendamento. Disponibilidades e atendimentos anteriores continuam aqui.
+        </Alerta>
+      )}
+      <ErroApi erro={reativacao.erro} className={s.aviso} />
+
       <div className={s.colunas}>
         <div className={s.coluna}>
-          {p.tipo !== 'CIRURGIAO' && <AgendaDoDia p={p} />}
-          <DisponibilidadeSemanal p={p} />
+          {p.tipo !== 'CIRURGIAO' && <AgendaDoDia p={p} consultas={consultas} nomeDoPaciente={nomeDoPaciente} />}
+          <DisponibilidadeSemanal p={p} aoAlterar={recarregar} />
+          {p.tipo === 'CLINICO_GERAL' && <Encaminhamentos ctx={ctx} nomeDoPaciente={nomeDoPaciente} aoAlterar={recarregar} />}
         </div>
 
         <div className={s.coluna}>
@@ -135,7 +204,15 @@ function Ficha({ p }: { p: ProfissionalSaude }) {
 
           {p.tipo === 'CIRURGIAO' && (
             <Cartao>
-              <CabecalhoCartao titulo="Procedimentos cirúrgicos" descricao="Registro dos procedimentos associados ao cirurgião." />
+              <CabecalhoCartao
+                titulo="Procedimentos cirúrgicos"
+                descricao="Procedimentos em que este cirurgião é o responsável."
+                acoes={
+                  <BotaoLink to="/procedimentos" variante="fantasma" tamanho="sm">
+                    Abrir cirurgias
+                  </BotaoLink>
+                }
+              />
               {procedimentos.length === 0 ? (
                 <p className={s.semInternacoes}>Nenhum procedimento registrado.</p>
               ) : (
@@ -143,9 +220,13 @@ function Ficha({ p }: { p: ProfissionalSaude }) {
                   {procedimentos.map((procedimento) => (
                     <li key={procedimento.id} className={s.procedimento}>
                       <strong>{procedimento.descricao}</strong>
-                      <span>{buscarPaciente(procedimento.pacienteId)?.nome ?? `Paciente #${procedimento.pacienteId}`}</span>
-                      <span>{procedimento.tipoCirurgia} · {formatarDataHora(procedimento.dataHoraEfetiva ?? procedimento.dataHoraPrevista)}</span>
-                      <span>{statusProcedimento[procedimento.status]}</span>
+                      <span>{procedimento.pacienteNome}</span>
+                      <span>
+                        {procedimento.tipoCirurgia} · sala {procedimento.salaCirurgica} · {formatarDataHora(procedimento.dataHoraEfetiva ?? procedimento.dataHoraPrevista)}
+                      </span>
+                      <span>
+                        <SeloProcedimento status={procedimento.status} />
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -176,33 +257,73 @@ function Ficha({ p }: { p: ProfissionalSaude }) {
               <p className={s.semInternacoes}>Nenhuma internação ativa sob responsabilidade deste profissional.</p>
             ) : (
               <ul className={s.internacoes}>
-                {internacoes.map((i) => {
-                  const paciente = buscarPaciente(i.pacienteId)!
-                  const quarto = buscarQuarto(i.quartoId)!
-                  return (
-                    <li key={i.id}>
-                      <Link to={`/internacoes/${i.id}`} className={s.internacao}>
-                        <Pessoa nome={paciente.nome} tamanho="sm" detalhe={`Quarto ${quarto.numero} · ${i.motivo}`} className={s.internacaoPessoa} />
-                        <span className={cn(s.internacaoDias, 'tabular')}>{plural(diasInternado(i), 'dia')}</span>
-                      </Link>
-                    </li>
-                  )
-                })}
+                {internacoes.map((i) => (
+                  <li key={i.id}>
+                    <Link to={`/internacoes/${i.id}`} className={s.internacao}>
+                      <Pessoa nome={i.paciente.nome} tamanho="sm" detalhe={i.motivo} className={s.internacaoPessoa} />
+                      <span className={cn(s.internacaoDias, 'tabular')}>{plural(diasInternado(i), 'dia')}</span>
+                    </Link>
+                  </li>
+                ))}
               </ul>
             )}
           </Cartao>
         </div>
       </div>
+
+      {desativar && <ModalDesativar p={p} aoFechar={fecharDesativar} aoConcluir={recarregar} />}
     </Pagina>
   )
 }
 
-function AgendaDoDia({ p }: { p: ProfissionalSaude }) {
+function ModalDesativar({ p, aoFechar, aoConcluir }: { p: ProfissionalSaude; aoFechar: () => void; aoConcluir: () => void }) {
+  const avisar = useAviso()
+  const envio = useAcao()
+  const confirmar = () =>
+    envio.executar(async () => {
+      await api.desativarProfissional(p.id)
+      avisar({ titulo: 'Profissional desativado', descricao: `${p.nome} não recebe novos atendimentos. O histórico foi mantido.` })
+      aoFechar()
+      aoConcluir()
+    })
+  return (
+    <Modal
+      aberto
+      largura="sm"
+      aoFechar={aoFechar}
+      titulo={`Desativar ${p.nome}?`}
+      descricao="Desativação lógica: nada é apagado. Para voltar atrás, use Reativar nesta mesma página."
+      rodape={
+        <>
+          <Botao variante="fantasma" onClick={aoFechar}>
+            Voltar
+          </Botao>
+          <BotaoSegurar key={envio.falhas} icone={<Archive />} disabled={envio.enviando} feito="Profissional desativado" aoConfirmar={confirmar}>
+            Segure para desativar
+          </BotaoSegurar>
+        </>
+      }
+    >
+      <div className={s.formulario}>
+        <Alerta titulo="O que acontece ao desativar">
+          <ul className={s.consequencias}>
+            <li>Consultas novas passam a ser recusadas (409) e procedimentos também (422).</li>
+            <li>O profissional sai da lista de disponíveis do agendamento.</li>
+            <li>Disponibilidades, encaminhamentos e atendimentos anteriores continuam registrados.</li>
+          </ul>
+        </Alerta>
+        <ErroApi erro={envio.erro} />
+      </div>
+    </Modal>
+  )
+}
+
+function AgendaDoDia({ p, consultas: todas, nomeDoPaciente }: { p: ProfissionalSaude; consultas: Consulta[]; nomeDoPaciente: (id: number) => string }) {
   const [dia, setDia] = useState(hoje)
   const semana = diasSemana[indiceDiaSemana(dia)]
   const janelas = janelasDoDia(p, semana.valor)
-  const consultas = listarConsultas({ profissionalId: p.id, data: dia })
-  const ativas = consultas.filter((c) => c.status !== 'CANCELADA').length
+  const consultas = todas.filter((c) => c.data === dia).sort((a, b) => a.horario.localeCompare(b.horario))
+  const ativas = consultas.filter((c) => c.status !== 'CANCELADA' && c.status !== 'NAO_COMPARECEU').length
 
   return (
     <Cartao>
@@ -238,7 +359,7 @@ function AgendaDoDia({ p }: { p: ProfissionalSaude }) {
                 <span key={j.id}>
                   {i > 0 && ' e '}
                   <span className={cn(s.janelaHorario, 'tabular')}>
-                    {j.horaInicio}–{j.horaFim}
+                    {j.horaInicio} às {j.horaFim}
                   </span>
                 </span>
               ))}
@@ -246,7 +367,7 @@ function AgendaDoDia({ p }: { p: ProfissionalSaude }) {
             <span className={cn(s.faixaContagem, 'tabular')}>· {plural(ativas, 'consulta')}</span>
           </>
         ) : (
-          <span>Não atende {nosDias(semana)} — sem janela de disponibilidade neste dia da semana.</span>
+          <span>Não atende {nosDias(semana)}: sem janela de disponibilidade neste dia da semana.</span>
         )}
       </div>
 
@@ -257,6 +378,7 @@ function AgendaDoDia({ p }: { p: ProfissionalSaude }) {
             titulo="Nenhuma consulta neste dia"
             descricao="A agenda está livre nas janelas de disponibilidade."
             acao={
+              p.ativo &&
               dia >= hoje() && (
                 <BotaoLink to={`/consultas/nova?profissionalId=${p.id}&data=${dia}`} tamanho="sm" icone={<CalendarPlus />}>
                   Agendar consulta
@@ -270,18 +392,12 @@ function AgendaDoDia({ p }: { p: ProfissionalSaude }) {
       ) : (
         <ul className={s.consultas}>
           {consultas.map((c) => {
-            const paciente = buscarPaciente(c.pacienteId)!
+            const nome = nomeDoPaciente(c.pacienteId)
             return (
               <li key={c.id} className={s.consulta}>
-                {/* Link da linha inteira por baixo; o nome do paciente fica por cima com o próprio link */}
-                <Link to={`/consultas/${c.id}`} className={s.consultaLink} aria-label={`Consulta das ${c.horario} com ${paciente.nome}`} />
-                <Horario c={c} className={cn(s.consultaHorario, c.status === 'CANCELADA' && s.cancelada)} />
-                <Pessoa
-                  nome={paciente.nome}
-                  para={`/pacientes/${paciente.id}`}
-                  detalhe={c.motivo}
-                  className={s.consultaPessoa}
-                />
+                <Link to={`/consultas/${c.id}`} className={s.consultaLink} aria-label={`Consulta das ${c.horario} com ${nome}`} />
+                <Horario c={c} className={cn(s.consultaHorario, (c.status === 'CANCELADA' || c.status === 'NAO_COMPARECEU') && s.cancelada)} />
+                <Pessoa nome={nome} para={`/pacientes/${c.pacienteId}`} detalhe={c.motivo} className={s.consultaPessoa} />
                 <span className={s.consultaSelo}>
                   <SeloConsulta status={c.status} />
                 </span>
@@ -294,12 +410,11 @@ function AgendaDoDia({ p }: { p: ProfissionalSaude }) {
   )
 }
 
-/* Grade semanal: 07h às 19h, uma coluna por dia */
 const HORA_INICIO = 7
 const HORA_FIM = 19
 const ALTURA_HORA = 36
 
-function DisponibilidadeSemanal({ p }: { p: ProfissionalSaude }) {
+function DisponibilidadeSemanal({ p, aoAlterar }: { p: ProfissionalSaude; aoAlterar: () => void }) {
   const [aberto, setAberto] = useState(false)
   const fechar = useCallback(() => setAberto(false), [])
   const indiceHoje = indiceDiaSemana(hoje())
@@ -323,9 +438,11 @@ function DisponibilidadeSemanal({ p }: { p: ProfissionalSaude }) {
             : 'Nenhuma janela cadastrada'
         }
         acoes={
+          p.ativo && (
           <Botao tamanho="sm" icone={<Plus />} onClick={() => setAberto(true)}>
             <span className={s.somenteTelaLarga}>Adicionar janela</span>
           </Botao>
+          )
         }
       />
       <div className={s.rolagem}>
@@ -360,7 +477,7 @@ function DisponibilidadeSemanal({ p }: { p: ProfissionalSaude }) {
                   style={posicao(j)}
                 >
                   <span className="sr-only">{d.rotulo}, </span>
-                  {j.horaInicio}–<wbr />
+                  {j.horaInicio} a <wbr />
                   {j.horaFim}
                 </div>
               ))}
@@ -368,15 +485,14 @@ function DisponibilidadeSemanal({ p }: { p: ProfissionalSaude }) {
           ))}
         </div>
       </div>
-
-      {/* Montado só quando aberto: o formulário recomeça limpo a cada abertura */}
-      {aberto && <NovaJanela p={p} aoFechar={fechar} />}
+      {aberto && <NovaJanela p={p} aoFechar={fechar} aoConcluir={aoAlterar} />}
     </Cartao>
   )
 }
 
-function NovaJanela({ p, aoFechar }: { p: ProfissionalSaude; aoFechar: () => void }) {
-  const prototipo = usePrototipo()
+function NovaJanela({ p, aoFechar, aoConcluir }: { p: ProfissionalSaude; aoFechar: () => void; aoConcluir: () => void }) {
+  const avisar = useAviso()
+  const envio = useAcao()
   const formId = useId()
   const [dia, setDia] = useState<DiaSemana>('SEGUNDA')
   const [inicio, setInicio] = useState('08:00')
@@ -386,18 +502,20 @@ function NovaJanela({ p, aoFechar }: { p: ProfissionalSaude; aoFechar: () => voi
   const invertido = completo && minutos(fim) <= minutos(inicio)
   const sobrepostas =
     completo && !invertido
-      ? janelasDoDia(p, dia).filter((j) =>
-          conflitaCom({ inicio: minutos(inicio), fim: minutos(fim) }, { inicio: minutos(j.horaInicio), fim: minutos(j.horaFim) }),
-        )
+      ? janelasDoDia(p, dia).filter((j) => conflitaCom({ inicio: minutos(inicio), fim: minutos(fim) }, { inicio: minutos(j.horaInicio), fim: minutos(j.horaFim) }))
       : []
-  const valido = completo && !invertido && sobrepostas.length === 0
+  const valido = completo && !invertido
   const rotuloDia = diasSemana.find((d) => d.valor === dia)!
 
   const enviar = (e: FormEvent) => {
     e.preventDefault()
     if (!valido) return
-    prototipo('Janela de disponibilidade adicionada')
-    aoFechar()
+    envio.executar(async () => {
+      await api.adicionarDisponibilidade(p.id, { diaSemana: dia, horaInicio: inicio, horaFim: fim })
+      avisar({ titulo: 'Janela de disponibilidade adicionada', descricao: `${rotuloDia.rotulo}, das ${inicio} às ${fim}.` })
+      aoFechar()
+      aoConcluir()
+    })
   }
 
   return (
@@ -411,7 +529,7 @@ function NovaJanela({ p, aoFechar }: { p: ProfissionalSaude; aoFechar: () => voi
           <Botao variante="fantasma" onClick={aoFechar}>
             Cancelar
           </Botao>
-          <Botao variante="primario" type="submit" form={formId} disabled={!valido}>
+          <Botao variante="primario" type="submit" form={formId} disabled={!valido} carregando={envio.enviando}>
             Adicionar janela
           </Botao>
         </>
@@ -440,9 +558,130 @@ function NovaJanela({ p, aoFechar }: { p: ProfissionalSaude; aoFechar: () => voi
 
         {sobrepostas.length > 0 && (
           <Alerta tom="warn" titulo="Sobrepõe uma janela existente">
-            {rotuloDia.rotulo} já tem janela das {sobrepostas.map((j) => `${j.horaInicio} às ${j.horaFim}`).join(' e das ')}. Duas janelas do mesmo profissional não podem se sobrepor no mesmo dia.
+            {rotuloDia.rotulo} já tem janela das {sobrepostas.map((j) => `${j.horaInicio} às ${j.horaFim}`).join(' e das ')}. A API recusa janelas sobrepostas no mesmo dia (409).
           </Alerta>
         )}
+        <ErroApi erro={envio.erro} />
+      </form>
+    </Modal>
+  )
+}
+
+function Encaminhamentos({ ctx, nomeDoPaciente, aoAlterar }: { ctx: Contexto; nomeDoPaciente: (id: number) => string; aoAlterar: () => void }) {
+  const [aberto, setAberto] = useState(false)
+  const fechar = useCallback(() => setAberto(false), [])
+  const lista = ctx.encaminhamentos
+  return (
+    <Cartao>
+      <CabecalhoCartao
+        titulo="Encaminhamentos"
+        icone={<Forward />}
+        descricao={lista.length ? `${plural(lista.length, 'paciente encaminhado', 'pacientes encaminhados')} a especialistas` : 'O clínico geral encaminha pacientes para especialistas.'}
+        acoes={
+          ctx.p.ativo && (
+            <Botao tamanho="sm" icone={<Plus />} onClick={() => setAberto(true)}>
+              <span className={s.somenteTelaLarga}>Encaminhar paciente</span>
+            </Botao>
+          )
+        }
+      />
+      {lista.length === 0 ? (
+        <p className={s.semInternacoes}>Nenhum encaminhamento registrado.</p>
+      ) : (
+        <ul className={s.procedimentos}>
+          {lista.map((e, n) => (
+            <li key={`${e.pacienteId}-${e.especialidade}-${n}`} className={s.procedimento}>
+              <strong>
+                <Link to={`/pacientes/${e.pacienteId}`} className={s.linkContato}>
+                  {nomeDoPaciente(e.pacienteId)}
+                </Link>
+              </strong>
+              <span>Para {especialidades[e.especialidade].rotulo.toLowerCase()} · {e.motivo}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {aberto && <NovoEncaminhamento ctx={ctx} aoFechar={fechar} aoConcluir={aoAlterar} />}
+    </Cartao>
+  )
+}
+
+function NovoEncaminhamento({ ctx, aoFechar, aoConcluir }: { ctx: Contexto; aoFechar: () => void; aoConcluir: () => void }) {
+  const avisar = useAviso()
+  const envio = useAcao()
+  const formId = useId()
+  const [pacienteId, setPacienteId] = useState('')
+  const [especialidade, setEspecialidade] = useState<Especialidade>('CARDIOLOGIA')
+  const [motivo, setMotivo] = useState('')
+  const [tentou, setTentou] = useState(false)
+  const erros = {
+    paciente: !pacienteId ? 'Escolha o paciente' : undefined,
+    motivo: !motivo.trim() ? 'Descreva o motivo do encaminhamento' : undefined,
+  }
+
+  const enviar = (e: FormEvent) => {
+    e.preventDefault()
+    setTentou(true)
+    if (erros.paciente || erros.motivo) return
+    envio.executar(async () => {
+      await api.encaminhar(ctx.p.id, { pacienteId: Number(pacienteId), especialidade, motivo: motivo.trim() })
+      avisar({ titulo: 'Paciente encaminhado', descricao: `Encaminhamento para ${especialidades[especialidade].rotulo.toLowerCase()} gravado pela API.` })
+      aoFechar()
+      aoConcluir()
+    })
+  }
+
+  return (
+    <Modal
+      aberto
+      aoFechar={aoFechar}
+      titulo="Encaminhar paciente"
+      descricao={`${ctx.p.nome} encaminha o paciente para atendimento especializado.`}
+      rodape={
+        <>
+          <Botao variante="fantasma" onClick={aoFechar}>
+            Cancelar
+          </Botao>
+          <Botao variante="primario" type="submit" form={formId} icone={<Forward />} carregando={envio.enviando}>
+            Encaminhar
+          </Botao>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={enviar} noValidate className={s.formulario}>
+        <div className={s.campos}>
+          <Campo rotulo="Paciente" obrigatorio erro={tentou ? erros.paciente : undefined} className={s.campoLargo}>
+            {(props) => (
+              <Selecao {...props} value={pacienteId} onChange={(e) => setPacienteId(e.target.value)}>
+                <option value="" disabled>
+                  Escolha…
+                </option>
+                {ctx.pacientes.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.nome}
+                  </option>
+                ))}
+              </Selecao>
+            )}
+          </Campo>
+          <Campo rotulo="Especialidade" obrigatorio className={s.campoLargo}>
+            {(props) => (
+              <Selecao {...props} value={especialidade} onChange={(e) => setEspecialidade(e.target.value as Especialidade)}>
+                {(Object.keys(especialidades) as Especialidade[])
+                  .filter((x) => x !== 'CLINICA_GERAL')
+                  .map((x) => (
+                    <option key={x} value={x}>
+                      {especialidades[x].rotulo}
+                    </option>
+                  ))}
+              </Selecao>
+            )}
+          </Campo>
+          <Campo rotulo="Motivo" obrigatorio erro={tentou ? erros.motivo : undefined} className={s.campoLargo}>
+            {(props) => <AreaTexto {...props} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: sopro cardíaco a investigar" />}
+          </Campo>
+        </div>
+        <ErroApi erro={envio.erro} />
       </form>
     </Modal>
   )

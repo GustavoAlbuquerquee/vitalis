@@ -1,75 +1,80 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
-import { BedDouble, CalendarDays, CalendarPlus, ChevronDown, FileClock, Pencil, Stethoscope } from 'lucide-react'
-import {
-  Abas,
-  Alerta,
-  BotaoLink,
-  CabecalhoCartao,
-  CabecalhoPagina,
-  Cartao,
-  CorpoCartao,
-  EstadoVazio,
-  ListaDefinicao,
-  Pagina,
-  Pilulas,
-} from '@/ds'
-import { Horario, RegistrosClinicos, SeloConsulta, SeloInternacao, diasInternado, nomeEspecialidade } from '@/componentes/dominio'
+import { BedDouble, CalendarDays, CalendarPlus, FileClock, Pencil, Scissors, Stethoscope } from 'lucide-react'
+import { Abas, Alerta, BotaoLink, CabecalhoCartao, CabecalhoPagina, Cartao, CorpoCartao, EstadoVazio, ListaDefinicao, Pagina, Pilulas, Selo } from '@/ds'
+import { Horario, diasInternado, nomeEspecialidade } from '@/componentes/dominio'
 import { NaoEncontrada } from '@/app/NaoEncontrada'
 import { Pulseira } from '@/componentes/Pulseira'
 import { CpfProtegido } from '@/componentes/CpfProtegido'
-import {
-  buscarPaciente,
-  buscarProfissional,
-  buscarQuarto,
-  historicoDoPaciente,
-  internacaoAtivaDoPaciente,
-  listarConsultas,
-  type EventoHistorico,
-} from '@/api'
-import { hoje, idade } from '@/lib/datas'
-import {
-  diaDaSemanaCurto,
-  formatarCep,
-  formatarData,
-  formatarDataLonga,
-  formatarTelefone,
-  plural,
-  relativo,
-} from '@/lib/formato'
+import { CargaDaPagina } from '@/componentes/ErroApi'
+import { api } from '@/api/vitalis'
+import { useCarregar } from '@/api/useCarregar'
+import type { Atendimento, Consulta, Internacao, Paciente, ProfissionalSaude, Quarto } from '@/tipos/dominio'
+import { hoje } from '@/lib/datas'
+import { diaDaSemanaCurto, formatarData, formatarDataHora, formatarDataLonga, formatarTelefone, partesDoEndereco, plural, relativo } from '@/lib/formato'
+import { modalidades, situacaoAtendimento } from '@/lib/rotulos'
 import { cn } from '@/lib/cn'
 import s from './DetalhePaciente.module.css'
 
 type Aba = 'geral' | 'historico'
+type TipoEvento = 'consulta' | 'internacao' | 'cirurgia'
+
+interface Contexto {
+  paciente: Paciente
+  consultas: Consulta[]
+  internacoes: Internacao[]
+  historico: Atendimento[]
+  profissionais: ProfissionalSaude[]
+  quartos: Quarto[]
+}
+
+const tipoDoAtendimento = (a: Atendimento): TipoEvento => (a.modalidade === 'INTERNACAO' ? 'internacao' : a.modalidade === 'CIRURGIA' ? 'cirurgia' : 'consulta')
 
 export function DetalhePaciente() {
   const { id } = useParams()
   const [params, setParams] = useSearchParams()
-  const paciente = buscarPaciente(Number(id))
-  if (!paciente) return <NaoEncontrada titulo="Paciente não encontrado" voltarPara="/pacientes" voltarRotulo="Voltar aos pacientes" />
+  const carga = useCarregar(async (): Promise<Contexto> => {
+    const pacienteId = Number(id)
+    const [paciente, consultas, internacoes, historico, profissionais, quartos] = await Promise.all([
+      api.paciente(pacienteId),
+      api.consultas({ pacienteId }),
+      api.internacoes({ pacienteId }),
+      api.historicoPaciente(pacienteId),
+      api.profissionais(),
+      api.todosOsQuartos(),
+    ])
+    return { paciente, consultas, internacoes, historico, profissionais, quartos }
+  }, [id])
 
+  if (carga.erro?.status === 404) return <NaoEncontrada titulo="Paciente não encontrado" voltarPara="/pacientes" voltarRotulo="Voltar aos pacientes" />
+  if (!carga.dados) return <CargaDaPagina erro={carga.erro} />
+
+  const ctx = carga.dados
+  const paciente = ctx.paciente
   const aba: Aba = params.get('aba') === 'historico' ? 'historico' : 'geral'
-  const historico = historicoDoPaciente(paciente.id)
-  const internacao = internacaoAtivaDoPaciente(paciente.id)
+  const internacao = ctx.internacoes.find((i) => i.status === 'ATIVA')
+  const quarto = internacao && ctx.quartos.find((q) => q.id === internacao.quartoId)
 
   return (
     <Pagina>
       <CabecalhoPagina
         migalhas={[{ rotulo: 'Pacientes', para: '/pacientes' }, { rotulo: paciente.nome }]}
-        antes={<Pulseira paciente={paciente} quarto={internacao && buscarQuarto(internacao.quartoId)?.numero} />}
+        antes={<Pulseira paciente={paciente} quarto={quarto?.numero} />}
         acoes={
           <>
             <BotaoLink to={`/pacientes/${paciente.id}/editar`} icone={<Pencil />}>
-              Editar
+              {paciente.ativo ? 'Editar' : 'Editar ou reativar'}
             </BotaoLink>
-            {!internacao && (
+            {paciente.ativo && !internacao && (
               <BotaoLink to={`/internacoes/nova?pacienteId=${paciente.id}`} icone={<BedDouble />}>
                 Internar
               </BotaoLink>
             )}
-            <BotaoLink to={`/consultas/nova?pacienteId=${paciente.id}`} variante="primario" icone={<CalendarPlus />}>
-              Agendar consulta
-            </BotaoLink>
+            {paciente.ativo && (
+              <BotaoLink to={`/consultas/nova?pacienteId=${paciente.id}`} variante="primario" icone={<CalendarPlus />}>
+                Agendar consulta
+              </BotaoLink>
+            )}
           </>
         }
       />
@@ -81,31 +86,40 @@ export function DetalhePaciente() {
         aoMudar={(a) => setParams(a === 'geral' ? {} : { aba: a }, { replace: true })}
         opcoes={[
           { valor: 'geral', rotulo: 'Visão geral' },
-          { valor: 'historico', rotulo: 'Histórico médico', contagem: historico.length },
+          { valor: 'historico', rotulo: 'Histórico médico', contagem: ctx.historico.length },
         ]}
       />
 
-      {aba === 'geral' ? <VisaoGeral pacienteId={paciente.id} /> : <Historico eventos={historico} />}
+      {aba === 'geral' ? <VisaoGeral ctx={ctx} /> : <Historico ctx={ctx} />}
     </Pagina>
   )
 }
 
-function VisaoGeral({ pacienteId }: { pacienteId: number }) {
-  const p = buscarPaciente(pacienteId)!
-  const internacao = internacaoAtivaDoPaciente(p.id)
-  const consultas = listarConsultas({ pacienteId: p.id })
-  const proximas = consultas.filter((c) => c.status === 'AGENDADA' && c.data >= hoje())
-  const realizadas = consultas.filter((c) => c.status === 'REALIZADA')
-  const historico = historicoDoPaciente(p.id)
-  const e = p.endereco
+function VisaoGeral({ ctx }: { ctx: Contexto }) {
+  const p = ctx.paciente
+  const internacao = ctx.internacoes.find((i) => i.status === 'ATIVA')
+  const quarto = internacao && ctx.quartos.find((q) => q.id === internacao.quartoId)
+  const proximas = ctx.consultas
+    .filter((c) => (c.status === 'AGENDADA' || c.status === 'CONFIRMADA') && c.data >= hoje())
+    .sort((a, b) => `${a.data}${a.horario}`.localeCompare(`${b.data}${b.horario}`))
+  const concluidas = ctx.consultas.filter((c) => c.status === 'CONCLUIDA')
+  const agora = `${hoje()}T23:59`
+  const recentes = ctx.historico.filter((h) => h.inicio <= agora).slice(0, 4)
+  const endereco = partesDoEndereco(p.endereco)
+  const profissional = (id: number) => ctx.profissionais.find((x) => x.id === id)
 
   return (
     <div className={s.visaoGeral}>
       <div className={s.coluna}>
+        {!p.ativo && (
+          <Alerta tom="warn" titulo="Cadastro desativado">
+            O paciente não aparece nas buscas e não pode ser agendado. O histórico continua disponível (RN6). Para reativar, abra Editar.
+          </Alerta>
+        )}
         {internacao && (
           <Alerta
             tom="info"
-            titulo={`Internado no quarto ${buscarQuarto(internacao.quartoId)?.numero} há ${plural(diasInternado(internacao), 'dia')}`}
+            titulo={`Internado no quarto ${quarto?.numero ?? internacao.quartoId} há ${plural(diasInternado(internacao), 'dia')}`}
             acao={
               <BotaoLink to={`/internacoes/${internacao.id}`} tamanho="sm">
                 Ver internação
@@ -124,15 +138,17 @@ function VisaoGeral({ pacienteId }: { pacienteId: number }) {
               icone={<CalendarDays />}
               titulo="Nenhuma consulta agendada"
               acao={
-                <BotaoLink to={`/consultas/nova?pacienteId=${p.id}`} tamanho="sm" icone={<CalendarPlus />}>
-                  Agendar consulta
-                </BotaoLink>
+                p.ativo && (
+                  <BotaoLink to={`/consultas/nova?pacienteId=${p.id}`} tamanho="sm" icone={<CalendarPlus />}>
+                    Agendar consulta
+                  </BotaoLink>
+                )
               }
             />
           ) : (
             <ul className={s.lista}>
               {proximas.map((c) => {
-                const prof = buscarProfissional(c.profissionalId)!
+                const prof = profissional(c.profissionalId)
                 return (
                   <li key={c.id}>
                     <Link to={`/consultas/${c.id}`} className={s.consulta}>
@@ -142,9 +158,7 @@ function VisaoGeral({ pacienteId }: { pacienteId: number }) {
                       </div>
                       <div className={s.texto}>
                         <p className={s.consultaMotivo}>{c.motivo}</p>
-                        <p className={s.linhaSecundaria}>
-                          {prof.nome} · {nomeEspecialidade(prof)}
-                        </p>
+                        <p className={s.linhaSecundaria}>{prof ? `${prof.nome} · ${nomeEspecialidade(prof)}` : `Profissional ${c.profissionalId}`}</p>
                       </div>
                       <div className={s.quando}>
                         <Horario c={c} />
@@ -168,13 +182,17 @@ function VisaoGeral({ pacienteId }: { pacienteId: number }) {
               </BotaoLink>
             }
           />
-          <ul className={s.lista}>
-            {historico.filter((h) => h.data.slice(0, 10) <= hoje()).slice(0, 4).map((h) => (
-              <li key={`${h.tipo}-${h.tipo === 'consulta' ? h.consulta.id : h.internacao.id}`} className={s.itemRecente}>
-                <LinhaEvento evento={h} />
-              </li>
-            ))}
-          </ul>
+          {recentes.length === 0 ? (
+            <EstadoVazio className={s.vazioCompacto} icone={<FileClock />} titulo="Nenhum atendimento até hoje" />
+          ) : (
+            <ul className={s.lista}>
+              {recentes.map((h) => (
+                <li key={`${h.modalidade}-${h.id}`} className={s.itemRecente}>
+                  <LinhaEvento atendimento={h} ctx={ctx} />
+                </li>
+              ))}
+            </ul>
+          )}
         </Cartao>
       </div>
 
@@ -183,8 +201,8 @@ function VisaoGeral({ pacienteId }: { pacienteId: number }) {
           <CabecalhoCartao titulo="Resumo" />
           <CorpoCartao className={s.resumo}>
             {[
-              [realizadas.length, 'consultas realizadas'],
-              [historico.filter((h) => h.tipo === 'internacao').length, 'internações'],
+              [concluidas.length, 'consultas concluídas'],
+              [ctx.internacoes.length, 'internações'],
               [proximas.length, 'agendadas'],
             ].map(([n, r]) => (
               <div key={r} className={s.resumoItem}>
@@ -201,7 +219,7 @@ function VisaoGeral({ pacienteId }: { pacienteId: number }) {
               colunas={1}
               itens={[
                 { rotulo: 'CPF', valor: <CpfProtegido cpf={p.cpf} /> },
-                { rotulo: 'Data de nascimento', valor: `${formatarDataLonga(p.dataNascimento)} · ${idade(p.dataNascimento)} anos` },
+                { rotulo: 'Data de nascimento', valor: `${formatarDataLonga(p.dataNascimento)} · ${p.idade} anos` },
                 { rotulo: 'Telefone', valor: formatarTelefone(p.telefone) },
                 { rotulo: 'E-mail', valor: p.email },
               ]}
@@ -211,14 +229,20 @@ function VisaoGeral({ pacienteId }: { pacienteId: number }) {
         <Cartao>
           <CabecalhoCartao titulo="Endereço" />
           <CorpoCartao className={s.endereco}>
-            <p>
-              {e.logradouro}, {e.numero}
-              {e.complemento && ` · ${e.complemento}`}
-            </p>
-            <p className={s.enderecoBairro}>
-              {e.bairro} · {e.cidade}/{e.uf}
-            </p>
-            <p className={s.cep}>CEP {formatarCep(e.cep)}</p>
+            {endereco.bairro ? (
+              <>
+                <p>
+                  {endereco.logradouro}, {endereco.numero}
+                  {endereco.complemento && ` · ${endereco.complemento}`}
+                </p>
+                <p className={s.enderecoBairro}>
+                  {endereco.bairro} · {endereco.cidade}
+                  {endereco.uf && `/${endereco.uf}`}
+                </p>
+              </>
+            ) : (
+              <p>{p.endereco || 'Não informado'}</p>
+            )}
           </CorpoCartao>
         </Cartao>
       </div>
@@ -226,59 +250,61 @@ function VisaoGeral({ pacienteId }: { pacienteId: number }) {
   )
 }
 
-/** Uma linha compacta de evento do histórico (usada na visão geral). */
-function LinhaEvento({ evento }: { evento: EventoHistorico }) {
-  if (evento.tipo === 'consulta') {
-    const c = evento.consulta
-    const prof = buscarProfissional(c.profissionalId)!
-    return (
-      <Link to={`/consultas/${c.id}`} className={s.evento}>
-        <IconeEvento tipo="consulta" />
-        <div className={s.texto}>
-          <p className={s.eventoTitulo}>{c.motivo}</p>
-          <p className={s.linhaSecundaria}>
-            {formatarData(c.data)} · {prof.nome}
-          </p>
-        </div>
-        <SeloConsulta status={c.status} />
-      </Link>
-    )
+function descricaoDoAtendimento(a: Atendimento, ctx: Contexto) {
+  const tipo = tipoDoAtendimento(a)
+  if (tipo === 'consulta') {
+    const c = ctx.consultas.find((x) => x.id === a.id)
+    return { para: `/consultas/${a.id}`, titulo: c?.motivo ?? modalidades[a.modalidade], nota: c?.observacoes ?? null, consulta: c }
   }
-  const i = evento.internacao
+  if (tipo === 'internacao') {
+    const i = ctx.internacoes.find((x) => x.id === a.id)
+    return { para: `/internacoes/${a.id}`, titulo: i?.motivo ?? modalidades.INTERNACAO, nota: i?.observacoes ?? null, internacao: i }
+  }
+  return { para: '/procedimentos', titulo: modalidades.CIRURGIA, nota: null }
+}
+
+function SeloAtendimento({ situacao }: { situacao: string }) {
+  const { rotulo, tom } = situacaoAtendimento(situacao)
+  return <Selo tom={tom}>{rotulo}</Selo>
+}
+
+function LinhaEvento({ atendimento: a, ctx }: { atendimento: Atendimento; ctx: Contexto }) {
+  const info = descricaoDoAtendimento(a, ctx)
+  const quarto = info.internacao && ctx.quartos.find((q) => q.id === info.internacao!.quartoId)
   return (
-    <Link to={`/internacoes/${i.id}`} className={s.evento}>
-      <IconeEvento tipo="internacao" />
+    <Link to={info.para} className={s.evento}>
+      <IconeEvento tipo={tipoDoAtendimento(a)} />
       <div className={s.texto}>
-        <p className={s.eventoTitulo}>{i.motivo}</p>
+        <p className={s.eventoTitulo}>{info.titulo}</p>
         <p className={s.linhaSecundaria}>
-          {formatarData(i.dataEntrada)} · {plural(diasInternado(i), 'dia')} · quarto {buscarQuarto(i.quartoId)?.numero}
+          {formatarData(a.inicio.slice(0, 10))} · {info.internacao ? `${plural(diasInternado(info.internacao), 'dia')} · quarto ${quarto?.numero ?? info.internacao.quartoId}` : a.profissionalNome}
         </p>
       </div>
-      <SeloInternacao status={i.status} />
+      <SeloAtendimento situacao={a.situacao} />
     </Link>
   )
 }
 
-function IconeEvento({ tipo }: { tipo: EventoHistorico['tipo'] }) {
+function IconeEvento({ tipo }: { tipo: TipoEvento }) {
   return (
-    <span data-tom={tipo === 'consulta' ? 'info' : 'brand'} className={s.iconeEvento} aria-hidden>
-      {tipo === 'consulta' ? <Stethoscope /> : <BedDouble />}
+    <span data-tom={tipo === 'consulta' ? 'info' : tipo === 'cirurgia' ? 'warn' : 'brand'} className={s.iconeEvento} aria-hidden>
+      {tipo === 'consulta' ? <Stethoscope /> : tipo === 'cirurgia' ? <Scissors /> : <BedDouble />}
     </span>
   )
 }
 
-/* ───────────────────────── Histórico médico (RF6 · RN6) ───────────────────────── */
+type FiltroHistorico = 'tudo' | TipoEvento
 
-type FiltroHistorico = 'tudo' | 'consulta' | 'internacao'
-
-function Historico({ eventos }: { eventos: EventoHistorico[] }) {
+function Historico({ ctx }: { ctx: Contexto }) {
   const [filtro, setFiltro] = useState<FiltroHistorico>('tudo')
-  const visiveis = eventos.filter((e) => filtro === 'tudo' || e.tipo === filtro)
-  const porAno = visiveis.reduce<Record<string, EventoHistorico[]>>((acc, e) => {
-    const ano = e.data.slice(0, 4)
+  const eventos = ctx.historico
+  const visiveis = eventos.filter((e) => filtro === 'tudo' || tipoDoAtendimento(e) === filtro)
+  const porAno = visiveis.reduce<Record<string, Atendimento[]>>((acc, e) => {
+    const ano = e.inicio.slice(0, 4)
     ;(acc[ano] ??= []).push(e)
     return acc
   }, {})
+  const contar = (t: TipoEvento) => eventos.filter((e) => tipoDoAtendimento(e) === t).length
 
   return (
     <div className={s.historico}>
@@ -290,13 +316,14 @@ function Historico({ eventos }: { eventos: EventoHistorico[] }) {
           aoMudar={setFiltro}
           opcoes={[
             { valor: 'tudo', rotulo: 'Tudo', contagem: eventos.length },
-            { valor: 'consulta', rotulo: 'Consultas', contagem: eventos.filter((e) => e.tipo === 'consulta').length },
-            { valor: 'internacao', rotulo: 'Internações', contagem: eventos.filter((e) => e.tipo === 'internacao').length },
+            { valor: 'consulta', rotulo: 'Consultas', contagem: contar('consulta') },
+            { valor: 'internacao', rotulo: 'Internações', contagem: contar('internacao') },
+            { valor: 'cirurgia', rotulo: 'Cirurgias', contagem: contar('cirurgia') },
           ]}
         />
         {visiveis.length === 0 ? (
           <Cartao>
-            <EstadoVazio icone={<FileClock />} titulo="Sem atendimentos registrados" descricao="Consultas e internações aparecem aqui assim que acontecem." />
+            <EstadoVazio icone={<FileClock />} titulo="Sem atendimentos registrados" descricao="Consultas, internações e cirurgias aparecem aqui assim que são registradas." />
           </Cartao>
         ) : (
           Object.entries(porAno)
@@ -306,7 +333,7 @@ function Historico({ eventos }: { eventos: EventoHistorico[] }) {
                 <h2 className={s.anoTitulo}>{ano}</h2>
                 <ol className={s.linhaTempo}>
                   {lista.map((e) => (
-                    <ItemHistorico key={`${e.tipo}-${e.tipo === 'consulta' ? e.consulta.id : e.internacao.id}`} evento={e} />
+                    <ItemHistorico key={`${e.modalidade}-${e.id}`} atendimento={e} ctx={ctx} />
                   ))}
                 </ol>
               </section>
@@ -314,85 +341,45 @@ function Historico({ eventos }: { eventos: EventoHistorico[] }) {
         )}
       </div>
       <aside>
-        <Alerta tom="info" titulo="O histórico é derivado">
-          Montado a partir das consultas, internações e registros clínicos já gravados. Nada é apagado: atendimentos cancelados continuam aqui com o status
-          correspondente (RN6).
+        <Alerta tom="info" titulo="O histórico vem da API">
+          Lista de GET /pacientes/{ctx.paciente.id}/historico, do mais recente ao mais antigo. Nada é apagado: atendimentos cancelados continuam aqui com o status correspondente (RN6).
         </Alerta>
       </aside>
     </div>
   )
 }
 
-function ItemHistorico({ evento }: { evento: EventoHistorico }) {
-  const [aberto, setAberto] = useState(false)
-  const registros = evento.registros
-  const futuro = evento.data.slice(0, 10) > hoje()
-
-  const cabecalho =
-    evento.tipo === 'consulta'
-      ? (() => {
-          const c = evento.consulta
-          const prof = buscarProfissional(c.profissionalId)!
-          return {
-            para: `/consultas/${c.id}`,
-            tipo: 'Consulta',
-            titulo: c.motivo,
-            meta: `${formatarData(c.data)} · ${c.horario} · ${prof.nome} (${nomeEspecialidade(prof)})`,
-            selo: <SeloConsulta status={c.status} />,
-            nota: c.observacoesMedicas,
-          }
-        })()
-      : (() => {
-          const i = evento.internacao
-          const prof = buscarProfissional(i.profissionalId)!
-          const fim = i.dataEfetivaAlta ? formatarData(i.dataEfetivaAlta) : 'em curso'
-          return {
-            para: `/internacoes/${i.id}`,
-            tipo: 'Internação',
-            titulo: i.motivo,
-            meta: `${formatarData(i.dataEntrada)} → ${fim} · quarto ${buscarQuarto(i.quartoId)?.numero} · ${prof.nome}`,
-            selo: <SeloInternacao status={i.status} />,
-            nota: i.observacoes,
-          }
-        })()
+function ItemHistorico({ atendimento: a, ctx }: { atendimento: Atendimento; ctx: Contexto }) {
+  const info = descricaoDoAtendimento(a, ctx)
+  const tipo = tipoDoAtendimento(a)
+  const futuro = a.inicio.slice(0, 10) > hoje()
+  const quarto = info.internacao && ctx.quartos.find((q) => q.id === info.internacao!.quartoId)
+  const fim = a.fim ? formatarDataHora(a.fim) : 'em curso'
+  const meta =
+    tipo === 'internacao'
+      ? `${formatarDataHora(a.inicio)} até ${fim} · quarto ${quarto?.numero ?? info.internacao?.quartoId ?? ''} · ${a.profissionalNome}`
+      : `${formatarDataHora(a.inicio)} · ${a.profissionalNome}${a.localReservado ? ` · sala ${a.localReservado}` : ''} · ${modalidades[a.modalidade]}`
 
   return (
     <li className={s.itemHistorico}>
       <span className={s.marcador}>
-        <IconeEvento tipo={evento.tipo} />
+        <IconeEvento tipo={tipo} />
       </span>
       <Cartao className={cn(s.cartaoEvento, futuro && s.futuro)}>
         <div className={s.eventoCabecalho}>
           <div className={s.eventoInfo}>
             <p className={s.eventoTipo}>
-              {cabecalho.tipo}
+              {tipo === 'consulta' ? 'Consulta' : tipo === 'internacao' ? 'Internação' : 'Cirurgia'}
               {futuro && ' · agendada'}
             </p>
-            <Link to={cabecalho.para} className={s.eventoLink}>
-              {cabecalho.titulo}
+            <Link to={info.para} className={s.eventoLink}>
+              {info.titulo}
             </Link>
-            <p className={s.eventoMeta}>{cabecalho.meta}</p>
+            <p className={s.eventoMeta}>{meta}</p>
           </div>
-          {cabecalho.selo}
+          <SeloAtendimento situacao={a.situacao} />
         </div>
-        {cabecalho.nota && <p className={s.nota}>{cabecalho.nota}</p>}
-        {registros.length > 0 && (
-          <div className={s.registros}>
-            <button
-              onClick={() => setAberto(!aberto)}
-              aria-expanded={aberto}
-              className={s.alternar}
-            >
-              <ChevronDown className={cn(s.seta, aberto && s.setaAberta)} />
-              {plural(registros.length, 'registro clínico', 'registros clínicos')}
-            </button>
-            {aberto && (
-              <div className={s.registrosCorpo}>
-                <RegistrosClinicos registros={registros} />
-              </div>
-            )}
-          </div>
-        )}
+        {info.nota && <p className={s.nota}>{info.nota}</p>}
       </Cartao>
     </li>
   )

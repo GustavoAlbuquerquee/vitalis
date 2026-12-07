@@ -2,6 +2,7 @@ package br.pucminas.vitalis;
 
 import br.pucminas.vitalis.comum.model.UF;
 import br.pucminas.vitalis.comum.service.AgendaService;
+import br.pucminas.vitalis.comum.service.TipoQuartoIncompativelException;
 import br.pucminas.vitalis.consultas.dto.ConsultaResponse;
 import br.pucminas.vitalis.consultas.dto.CriarConsultaRequest;
 import br.pucminas.vitalis.consultas.model.ModalidadeConsulta;
@@ -37,6 +38,7 @@ import br.pucminas.vitalis.quartos.dto.QuartoRequest;
 import br.pucminas.vitalis.quartos.model.Quarto;
 import br.pucminas.vitalis.quartos.model.SituacaoQuarto;
 import br.pucminas.vitalis.quartos.model.TipoQuarto;
+import br.pucminas.vitalis.quartos.repository.QuartoRegistro;
 import br.pucminas.vitalis.quartos.repository.QuartoRegistroRepository;
 import br.pucminas.vitalis.quartos.service.QuartoService;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,7 @@ import java.time.LocalTime;
 import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
@@ -83,7 +86,8 @@ class PersistenciaTest {
         ProcedimentoCirurgico procedimento = procedimentoIniciado(outroPacienteId, cirurgiaoId, data);
 
         PacienteService pacientesReabertos = new PacienteService(new PacienteRepositoryPersistente(pacientesNoBanco));
-        ProfissionalCadastroService profissionaisReabertos = new ProfissionalCadastroService(profissionaisNoBanco);
+        ProfissionalCadastroService profissionaisReabertos = new ProfissionalCadastroService(profissionaisNoBanco,
+                pacientesReabertos::buscarEntidadePorId);
         QuartoService quartosReabertos = new QuartoService(quartosNoBanco);
         InternacaoService internacoesReabertas = new InternacaoService(quartosReabertos,
                 pacientesReabertos::buscarEntidadePorId, profissionaisReabertos, internacoesNoBanco);
@@ -121,8 +125,56 @@ class PersistenciaTest {
         assertEquals(SituacaoQuarto.DISPONIVEL, quartosAposAlta.buscar(quarto.getId()).getSituacao());
         assertEquals(0, quartosAposAlta.buscar(quarto.getId()).getOcupacaoAtual());
 
-        Quarto novo = quartosAposAlta.cadastrar(requisicaoQuarto("PERSIST-NOVO", 1));
+        Quarto novo = quartosAposAlta.cadastrar(requisicaoQuarto("PERSIST-NOVO", 2));
         assertTrue(novo.getId() > quarto.getId());
+    }
+
+    @Test
+    void quartoAntigoForaDaRegraDoTipoContinuaSendoRestaurado() {
+        Quarto legado = new Quarto(9001L, "LEGADO-UTI", 4, 3, TipoQuarto.UTI);
+        quartosNoBanco.save(QuartoRegistro.de(legado));
+
+        QuartoService quartosReabertos = new QuartoService(quartosNoBanco);
+
+        Quarto restaurado = quartosReabertos.buscar(9001L);
+        assertEquals(TipoQuarto.UTI, restaurado.getTipo());
+        assertEquals(3, restaurado.getCapacidadeMaxima());
+        assertEquals(3, restaurado.getVagasDisponiveis());
+        assertThrows(TipoQuartoIncompativelException.class,
+                () -> quartosReabertos.cadastrar(requisicaoQuarto("NOVA-UTI", 3, TipoQuarto.UTI)));
+        assertThrows(TipoQuartoIncompativelException.class,
+                () -> quartosReabertos.atualizar(9001L, requisicaoQuarto("LEGADO-UTI", 3, TipoQuarto.UTI)));
+        quartosReabertos.atualizar(9001L, requisicaoQuarto("LEGADO-UTI", 1, TipoQuarto.UTI));
+        assertEquals(1, new QuartoService(quartosNoBanco).buscar(9001L).getCapacidadeMaxima());
+    }
+
+    @Test
+    void internacaoCanceladaNaoVoltaAOcuparOQuartoAposReiniciar() {
+        Long pacienteId = paciente("Paciente Cancelado", "96001338914");
+        Long especialistaId = especialista("PERSIST-3");
+        Quarto quarto = quarto("PERSIST-CANCELADA", 2);
+        Internacao internacao = internar(pacienteId, especialistaId, quarto.getId());
+        internacoes.cancelar(internacao.getId());
+
+        QuartoService quartosReabertos = new QuartoService(quartosNoBanco);
+        InternacaoService internacoesReabertas = new InternacaoService(quartosReabertos,
+                pacientes::buscarEntidadePorId, profissionais, internacoesNoBanco);
+
+        Internacao reaberta = internacoesReabertas.buscar(internacao.getId());
+        assertEquals(StatusInternacao.CANCELADA, reaberta.getStatus());
+        assertEquals(internacao.getDataEfetivaAlta(), reaberta.getDataEfetivaAlta());
+        assertEquals(0, quartosReabertos.buscar(quarto.getId()).getOcupacaoAtual());
+    }
+
+    @Test
+    void quartoDesativadoContinuaDesativadoAposReiniciar() {
+        Quarto quarto = quarto("PERSIST-DESATIVADO", 2);
+        quartos.desativar(quarto.getId());
+
+        Quarto reaberto = new QuartoService(quartosNoBanco).buscar(quarto.getId());
+
+        assertEquals(SituacaoQuarto.DESATIVADO, reaberto.getSituacao());
+        assertEquals(0, reaberto.getVagasDisponiveis());
     }
 
     private Long paciente(String nome, String cpf) {
@@ -181,11 +233,15 @@ class PersistenciaTest {
     }
 
     private QuartoRequest requisicaoQuarto(String numero, int capacidade) {
+        return requisicaoQuarto(numero, capacidade, TipoQuarto.ENFERMARIA);
+    }
+
+    private QuartoRequest requisicaoQuarto(String numero, int capacidade, TipoQuarto tipo) {
         QuartoRequest request = new QuartoRequest();
         request.setNumero(numero);
         request.setAndar(5);
         request.setCapacidadeMaxima(capacidade);
-        request.setTipo(TipoQuarto.ENFERMARIA);
+        request.setTipo(tipo);
         return request;
     }
 

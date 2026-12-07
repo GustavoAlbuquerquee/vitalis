@@ -1,8 +1,34 @@
-import type { DiaSemana, Especialidade, SituacaoQuarto, StatusInternacao, TipoProfissional, TipoQuarto } from './dominio'
+import type {
+  BloqueioQuarto,
+  DiaSemana,
+  Especialidade,
+  ModalidadeConsulta,
+  PrioridadeEmergencia,
+  StatusConsulta,
+  StatusInternacao,
+  StatusProcedimento,
+  TipoProfissional,
+  TipoQuarto,
+  UF,
+} from './dominio'
 
-export type ModalidadeConsulta = 'ROTINA' | 'ESPECIALIZADA' | 'EMERGENCIA'
-export type SituacaoConsultaApi = 'AGENDADA' | 'CONFIRMADA' | 'EM_ATENDIMENTO' | 'CONCLUIDA' | 'CANCELADA' | 'NAO_COMPARECEU' | 'AGUARDANDO'
-export type PrioridadeEmergencia = 'BAIXA' | 'MODERADA' | 'ALTA' | 'CRITICA'
+export interface Pagina<T> {
+  conteudo: T[]
+  pagina: number
+  tamanho: number
+  totalDeItens: number
+  totalDePaginas: number
+}
+
+export interface EnderecoApi {
+  logradouro: string
+  numero: string
+  complemento: string | null
+  bairro: string
+  cidade: string
+  uf: UF
+  cep: string
+}
 
 export interface PacienteApi {
   id: number
@@ -13,22 +39,20 @@ export interface PacienteApi {
   telefone: string
   email: string
   endereco: string | null
+  enderecoCompleto: EnderecoApi | null
   ativo: boolean
 }
 
-export interface Pagina<T> {
-  conteudo: T[]
-  pagina: number
-  tamanho: number
-  totalDeItens: number
-  totalDePaginas: number
-}
-
-export interface DisponibilidadeApi {
+export interface PacienteAninhadoApi {
   id: number
-  diaSemana: DiaSemana
-  horaInicio: string
-  horaFim: string
+  nome: string
+  cpf: string
+  dataNascimento: string
+  idade: number
+  telefone: string
+  email: string
+  ativo: boolean
+  endereco: (EnderecoApi & { enderecoFormatado: string }) | null
 }
 
 export interface ProfissionalApi {
@@ -41,19 +65,7 @@ export interface ProfissionalApi {
   ativo: boolean
   especialidade?: Especialidade
   areaCirurgica?: string
-  disponibilidades: DisponibilidadeApi[]
-}
-
-export interface QuartoApi {
-  id: number
-  numero: string
-  andar: number
-  capacidadeMaxima: number
-  tipo: TipoQuarto
-  bloqueio: SituacaoQuarto | null
-  situacao: SituacaoQuarto
-  ocupacaoAtual: number
-  vagasDisponiveis: number
+  disponibilidades: { id: number; diaSemana: DiaSemana; horaInicio: string; horaFim: string }[]
 }
 
 export interface ConsultaApi {
@@ -61,7 +73,7 @@ export interface ConsultaApi {
   pacienteId: number
   profissionalId: number
   modalidade: ModalidadeConsulta
-  status: SituacaoConsultaApi
+  status: StatusConsulta
   data: string
   horario: string
   duracaoMinutos: number | null
@@ -70,6 +82,82 @@ export interface ConsultaApi {
   especialidade: Especialidade | null
   prioridade: PrioridadeEmergencia | null
   chegada: string | null
+  iniciadoEm: string | null
+  concluidoEm: string | null
+}
+
+export interface ProcedimentoApi {
+  id: number
+  pacienteId: number
+  paciente: { nome: string }
+  cirurgiao: ProfissionalApi
+  descricao: string
+  tipoCirurgia: string
+  salaCirurgica: string
+  duracaoMinutos: number
+  dataHoraPrevista: string
+  dataHoraEfetiva: string | null
+  dataHoraConclusao: string | null
+  observacoesPreOperatorias: string | null
+  observacoesPosOperatorias: string | null
+  status: StatusProcedimento
+}
+
+export interface InternacaoApi {
+  id: number
+  pacienteId: number
+  profissionalId: number
+  quartoId: number
+  dataEntrada: string
+  dataPrevistaAlta: string
+  dataEfetivaAlta: string | null
+  motivo: string
+  observacoes: string | null
+  status: StatusInternacao
+  paciente: PacienteAninhadoApi
+  profissional: ProfissionalApi
+}
+
+export interface EnderecoEnvio {
+  logradouro: string
+  numero: string
+  complemento?: string
+  bairro: string
+  cidade: string
+  uf: UF
+  cep: string
+}
+
+export interface DadosPaciente {
+  nome: string
+  cpf: string
+  dataNascimento: string
+  telefone: string
+  email: string
+  endereco: EnderecoEnvio
+}
+
+export interface DadosProfissional {
+  tipo: TipoProfissional
+  nome: string
+  registroProfissional: string
+  telefone: string
+  email: string
+  ativo?: boolean
+  especialidade?: Especialidade
+  areaCirurgica?: string
+}
+
+export interface DadosJanela {
+  diaSemana: DiaSemana
+  horaInicio: string
+  horaFim: string
+}
+
+export interface DadosEncaminhamento {
+  pacienteId: number
+  especialidade: Especialidade
+  motivo: string
 }
 
 export interface NovaConsulta {
@@ -84,17 +172,6 @@ export interface NovaConsulta {
   prioridade?: PrioridadeEmergencia
 }
 
-export interface ProcedimentoApi {
-  id: number
-  pacienteId: number
-  descricao: string
-  tipoCirurgia: string
-  salaCirurgica: string | null
-  duracaoMinutos: number
-  dataHoraPrevista: string
-  status: string
-}
-
 export interface NovoProcedimento {
   pacienteId: number
   cirurgiaoId: number
@@ -104,19 +181,6 @@ export interface NovoProcedimento {
   duracaoMinutos: number
   dataHoraPrevista: string
   observacoesPreOperatorias?: string
-}
-
-export interface InternacaoApi {
-  id: number
-  pacienteId: number
-  profissionalId: number
-  quartoId: number
-  dataEntrada: string
-  dataPrevistaAlta: string
-  dataEfetivaAlta: string | null
-  motivo: string
-  status: StatusInternacao
-  paciente: { nome: string }
 }
 
 export interface NovaInternacao {
@@ -129,42 +193,11 @@ export interface NovaInternacao {
   observacoes?: string
 }
 
-export interface HistoricoInternacaoApi {
-  internacaoId: number
-  pacienteId: number
-  pacienteNome: string
-  quartoId: number
-  quartoNumero: string
-  entrada: string
-  saida: string | null
-  status: StatusInternacao
-  motivo: string
+export interface DadosQuarto {
+  numero: string
+  andar: number
+  capacidadeMaxima: number
+  tipo: TipoQuarto
 }
 
-export interface AtendimentoResumoApi {
-  id: number
-  modalidade: string
-  situacao: string
-  pacienteId: number
-  pacienteNome: string
-  profissionalId: number
-  profissionalNome: string
-  inicio: string
-  fim: string | null
-  localReservado: string | null
-}
-
-export interface PainelIndicadoresApi {
-  consultasRealizadas: { inicio: string | null; fim: string | null; quantidade: number }
-  atendimentosPorModalidade: Record<string, number>
-  ocupacaoQuartos: {
-    total: number
-    disponiveis: number
-    ocupados: number
-    bloqueados: number
-    leitosLivres: number
-    leitosOcupados: number
-    porSituacao: Partial<Record<SituacaoQuarto, number>>
-  }
-  atendimentosPorProfissional: { profissionalId: number; profissionalNome: string; quantidade: number }[]
-}
+export type SituacaoAdministrativa = BloqueioQuarto | 'DISPONIVEL'

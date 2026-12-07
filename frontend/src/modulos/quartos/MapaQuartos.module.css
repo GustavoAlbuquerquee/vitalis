@@ -153,6 +153,8 @@
   gap: 16px;
 }
 
+.formulario > :nth-child(n+5) { grid-column: 1 / -1; }
+
 @media (min-width: 640px) {
   .metricas { gap: 16px; }
   .filtros { flex-direction: row; align-items: center; justify-content: space-between; }

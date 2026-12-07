@@ -23,6 +23,7 @@ Manter o cadastro dos pacientes: identificação, contato e endereço. É a port
 | **RN1** | Um paciente pode ter várias consultas e internações ao longo do tempo |
 | — | O CPF é único: não existem dois cadastros para a mesma pessoa |
 | — | Um paciente nunca é excluído fisicamente — é desativado, para preservar o histórico (apoia a **RN6**) |
+| **RN22** | Paciente com internação ativa não pode ser desativado (`409`, `PACIENTE_COM_INTERNACAO_ATIVA`) |
 
 ## Endpoints previstos
 
@@ -30,9 +31,11 @@ Manter o cadastro dos pacientes: identificação, contato e endereço. É a port
 |---|---|---|
 | `POST` | `/pacientes` | Cadastra um paciente |
 | `GET` | `/pacientes/{id}` | Busca por identificador |
-| `GET` | `/pacientes?nome=&cpf=` | Lista com filtro e paginação |
+| `GET` | `/pacientes/cpf/{cpf}` | Busca pelo CPF, com ou sem máscara |
+| `GET` | `/pacientes?nome=&cpf=&ativo=` | Lista com filtro e paginação; `ativo=false` lista os desativados |
 | `PUT` | `/pacientes/{id}` | Atualiza o cadastro |
-| `DELETE` | `/pacientes/{id}` | Desativa o paciente |
+| `DELETE` | `/pacientes/{id}` | Desativa o paciente, se ele não estiver internado |
+| `PATCH` | `/pacientes/{id}/reativacao` | Reativa o paciente |
 | `GET` | `/pacientes/{id}/historico` | Delega para o módulo [`historico`](../historico) |
 
 ## Estado da implementação
@@ -60,6 +63,13 @@ Quando tiver, vira `Page<T>` e o formato da resposta não muda.
 paciente está internado exige consultar as internações, e a regra de fronteira
 do projeto proíbe este módulo de acessar o repositório de outro. A integração
 acontece na camada de serviço quando [#12](https://github.com/GustavoAlbuquerquee/vitalis/issues/12) existir — não no modelo.
+
+Depois da entrega, essa integração passou a existir para a RN22: o
+`PacienteService` recebe a interface `PacienteInternacaoService`, declarada
+neste módulo e implementada por `InternacaoService`, e pergunta
+`possuiInternacaoAtiva(id)` antes de desativar o paciente. A resposta também
+traz `enderecoCompleto`, o endereço em partes e com CEP, ao lado do texto
+formatado de `endereco`.
 
 ## Dependências
 

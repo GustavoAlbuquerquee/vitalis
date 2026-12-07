@@ -1,5 +1,9 @@
 .cartao { padding: 28px 20px; }
 
+.aviso { margin-bottom: 16px; }
+
+.erroEnvio { margin-top: 16px; }
+
 /* Barra de ações: grudada no rodapé no celular, alinhada à direita a partir de 640px */
 .acoes {
   position: sticky;

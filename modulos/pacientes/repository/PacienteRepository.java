@@ -24,7 +24,11 @@ public interface PacienteRepository {
     boolean existePorCpf(String cpf);
 
     /** Somente ativos, ordenados por nome. Filtros vazios não filtram. */
-    List<Paciente> listar(String nome, String cpf);
+    default List<Paciente> listar(String nome, String cpf) {
+        return listar(nome, cpf, true);
+    }
+
+    List<Paciente> listar(String nome, String cpf, boolean ativo);
 
     void remover(Long id);
 }

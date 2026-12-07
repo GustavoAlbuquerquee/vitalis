@@ -138,3 +138,5 @@
 @media (min-width: 768px) {
   .quartos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+.erroEnvio { margin-top: 16px; }

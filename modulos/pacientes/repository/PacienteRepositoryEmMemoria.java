@@ -55,12 +55,12 @@ public class PacienteRepositoryEmMemoria implements PacienteRepository {
     }
 
     @Override
-    public List<Paciente> listar(String nome, String cpf) {
+    public List<Paciente> listar(String nome, String cpf, boolean ativo) {
         String porNome = normalizar(nome);
         String porCpf = digitos(cpf);
         List<Paciente> encontrados = new ArrayList<>();
         for (Paciente p : porId.values()) {
-            if (!p.isAtivo()) {
+            if (p.isAtivo() != ativo) {
                 continue;
             }
             if (porNome != null && !normalizar(p.getNome()).contains(porNome)) {

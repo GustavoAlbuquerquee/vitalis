@@ -5,6 +5,8 @@ import br.pucminas.vitalis.comum.service.AltaInvalidaException;
 import br.pucminas.vitalis.comum.service.TransicaoInvalidaException;
 import br.pucminas.vitalis.pacientes.model.Paciente;
 import br.pucminas.vitalis.profissionais.model.ProfissionalSaude;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -44,8 +46,14 @@ public class Internacao extends Atendimento<Paciente, ProfissionalSaude> {
     public LocalDateTime getInicio() { return dataEntrada; }
 
     @Override
+    @JsonIgnore
     public LocalDateTime getFim() {
         return dataEfetivaAlta == null ? LocalDateTime.MAX : dataEfetivaAlta;
+    }
+
+    @JsonProperty("fim")
+    public LocalDateTime getFimEfetivo() {
+        return dataEfetivaAlta;
     }
 
     @Override
@@ -77,6 +85,17 @@ public class Internacao extends Atendimento<Paciente, ProfissionalSaude> {
         }
         dataEfetivaAlta = dataTransferencia;
         status = StatusInternacao.TRANSFERIDA;
+    }
+
+    public void cancelar(LocalDateTime momento) {
+        if (status != StatusInternacao.ATIVA) {
+            throw new TransicaoInvalidaException("Somente uma internação ativa pode ser cancelada");
+        }
+        if (momento == null) {
+            throw new IllegalArgumentException("O momento do cancelamento é obrigatório");
+        }
+        dataEfetivaAlta = momento.isBefore(dataEntrada) ? dataEntrada : momento;
+        status = StatusInternacao.CANCELADA;
     }
 
     public Long getPacienteId() { return getPaciente().getId(); }

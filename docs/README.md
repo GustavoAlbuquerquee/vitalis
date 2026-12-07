@@ -4,8 +4,8 @@
 |---|---|
 | [Arquitetura](arquitetura.md) | Como o sistema é dividido e por quê |
 | [Requisitos](requisitos.md) | O que o sistema precisa fazer |
-| [Regras de negócio](regras-de-negocio.md) | As sete regras, detalhadas e rastreadas até o código |
-| [Diagrama de classes](diagrama-de-classes.md) | Domínio, camadas e hierarquia de exceções |
+| [Regras de negócio](regras-de-negocio.md) | As 22 regras (RN1 a RN22), detalhadas e rastreadas até o código |
+| [Diagrama de classes](diagrama-de-classes.md) | Domínio, camadas, exceções, máquinas de estado e persistência |
 | [Modelo de dados](modelo-de-dados.md) | Como o domínio vira tabelas ou documentos |
 | [API](api.md) | Endpoints previstos, recurso por recurso |
 | [Glossário](glossario.md) | O vocabulário do hospital, sem ambiguidade |
@@ -20,8 +20,13 @@ Os fontes ficam em [`diagramas/`](diagramas):
 | `01-dominio.mmd` | Mermaid | Modelo de domínio |
 | `02-camadas.mmd` | Mermaid | Arquitetura em camadas |
 | `03-excecoes.mmd` | Mermaid | Hierarquia de exceções |
-| `dominio.puml` | PlantUML | Exportar PNG/SVG para o relatório |
-| `diagrama-classes.html` | HTML | Versão renderizada, com zoom e download em `.svg` |
+| `04-estados-consulta.mmd` | Mermaid | Máquina de estados da consulta |
+| `05-estados-procedimento.mmd` | Mermaid | Máquina de estados do procedimento cirúrgico |
+| `06-estados-internacao.mmd` | Mermaid | Máquina de estados da internação |
+| `07-situacao-quarto.mmd` | Mermaid | Situação calculada do quarto |
+| `08-persistencia.mmd` | Mermaid | Registros JPA e `Armazem` |
+| `dominio.puml` | PlantUML | Modelo de domínio, para exportar PNG/SVG para o relatório |
+| `diagrama-classes.html` | HTML | Todos os diagramas renderizados, com zoom e download em `.svg` |
 
 Para renderizar o PlantUML:
 

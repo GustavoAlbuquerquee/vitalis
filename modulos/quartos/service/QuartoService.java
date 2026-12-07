@@ -30,6 +30,7 @@ public class QuartoService {
     public static final Comparator<Quarto> POR_NUMERO = Comparator.comparing(Quarto::getNumero);
     public static final Comparator<Quarto> POR_MAIS_VAGAS =
             Comparator.comparingInt(Quarto::getVagasDisponiveis).reversed().thenComparing(POR_NUMERO);
+    public static final Predicate<Quarto> ATIVO = Quarto::isAtivo;
 
     private final Map<Long, Quarto> quartos = new ConcurrentHashMap<>();
     private final AtomicLong ids = new AtomicLong();
@@ -54,11 +55,8 @@ public class QuartoService {
     }
 
     public synchronized Quarto cadastrar(QuartoRequest request) {
-        boolean numeroExiste = quartos.values().stream()
-                .anyMatch(q -> q.getNumero().equalsIgnoreCase(request.getNumero().trim()));
-        if (numeroExiste) {
-            throw new NumeroQuartoDuplicadoException(request.getNumero());
-        }
+        validarNumeroUnico(request.getNumero(), null);
+        request.getTipo().validarCapacidade(request.getCapacidadeMaxima());
         Quarto quarto = new Quarto(ids.incrementAndGet(), request.getNumero().trim(),
                 request.getAndar(), request.getCapacidadeMaxima(), request.getTipo());
         quartos.put(quarto.getId(), quarto);
@@ -88,7 +86,9 @@ public class QuartoService {
     }
 
     public List<Quarto> listar(SituacaoQuarto situacao, Integer andar, TipoQuarto tipo) {
-        Predicate<Quarto> criterio = Filtros.<Quarto, SituacaoQuarto>igual(Quarto::getSituacao, situacao)
+        Predicate<Quarto> porSituacao = situacao == null
+                ? ATIVO : Filtros.<Quarto, SituacaoQuarto>igual(Quarto::getSituacao, situacao);
+        Predicate<Quarto> criterio = porSituacao
                 .and(Filtros.<Quarto, Integer>igual(Quarto::getAndar, andar))
                 .and(Filtros.<Quarto, TipoQuarto>igual(Quarto::getTipo, tipo));
         return consultar(criterio, POR_NUMERO, Function.identity());
@@ -119,7 +119,36 @@ public class QuartoService {
         return quarto;
     }
 
+    public synchronized Quarto atualizar(Long id, QuartoRequest request) {
+        Quarto quarto = buscar(id);
+        validarNumeroUnico(request.getNumero(), id);
+        request.getTipo().validarCapacidade(request.getCapacidadeMaxima());
+        synchronized (quarto) {
+            quarto.redefinir(request.getNumero().trim(), request.getAndar(),
+                    request.getCapacidadeMaxima(), request.getTipo());
+        }
+        persistir(quarto);
+        return quarto;
+    }
+
+    public synchronized void desativar(Long id) {
+        Quarto quarto = buscar(id);
+        synchronized (quarto) {
+            quarto.desativar();
+        }
+        persistir(quarto);
+    }
+
     private void persistir(Quarto quarto) {
         armazem.salvar(QuartoRegistro.de(quarto));
+    }
+
+    private void validarNumeroUnico(String numero, Long idIgnorado) {
+        String procurado = numero.trim();
+        boolean numeroExiste = quartos.values().stream()
+                .anyMatch(q -> !q.getId().equals(idIgnorado) && q.getNumero().equalsIgnoreCase(procurado));
+        if (numeroExiste) {
+            throw new NumeroQuartoDuplicadoException(numero);
+        }
     }
 }

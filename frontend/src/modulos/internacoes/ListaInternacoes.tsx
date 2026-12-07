@@ -3,9 +3,10 @@ import { Link, useSearchParams } from 'react-router'
 import { BedDouble, ChevronRight, Plus, SearchX } from 'lucide-react'
 import { Abas, BotaoLink, Busca, Cartao, CabecalhoPagina, EstadoVazio, Etiqueta, Linha, Pagina, Tabela, Td, Th } from '@/ds'
 import { Pessoa, SeloInternacao, diasInternado, nomeEspecialidade } from '@/componentes/dominio'
-import { buscarPaciente, buscarProfissional, buscarQuarto, listarInternacoes } from '@/api'
+import { EstadoDaCarga } from '@/componentes/ErroApi'
+import { api } from '@/api/vitalis'
+import { useCarregar } from '@/api/useCarregar'
 import type { StatusInternacao } from '@/tipos/dominio'
-import { idade } from '@/lib/datas'
 import { formatarData, formatarDataHora, normalizar, plural } from '@/lib/formato'
 import { statusInternacao, tiposQuarto } from '@/lib/rotulos'
 import { cn } from '@/lib/cn'
@@ -38,12 +39,13 @@ export function ListaInternacoes() {
   const [busca, setBusca] = useState('')
   const aba: Aba = abas.includes(params.get('status') as Aba) ? (params.get('status') as Aba) : 'ATIVA'
 
-  const todas = listarInternacoes()
+  const carga = useCarregar(() => Promise.all([api.internacoes(), api.todosOsQuartos()]), [])
+  const [todas, quartos] = carga.dados ?? [[], []]
   const contagem = (a: Aba) => (a === 'TODAS' ? todas.length : todas.filter((i) => i.status === a).length)
   const q = normalizar(busca.trim())
   const lista = todas
     .filter((i) => aba === 'TODAS' || i.status === aba)
-    .filter((i) => !q || normalizar(buscarPaciente(i.pacienteId)?.nome ?? '').includes(q))
+    .filter((i) => !q || normalizar(i.paciente.nome).includes(q))
   const colunaAlta = aba === 'ATIVA' ? 'Alta prevista' : aba === 'TODAS' ? 'Alta' : 'Alta efetiva'
 
   const mudarAba = (a: Aba) =>
@@ -60,7 +62,7 @@ export function ListaInternacoes() {
     <Pagina>
       <CabecalhoPagina
         titulo="Internações"
-        descricao="Permanências no hospital — da entrada à alta. Nada é apagado: encerradas seguem no histórico."
+        descricao="Permanências no hospital, da entrada à alta. Nada é apagado: encerradas seguem no histórico."
         acoes={
           <BotaoLink to="/internacoes/nova" variante="primario" icone={<Plus />}>
             Nova internação
@@ -74,7 +76,9 @@ export function ListaInternacoes() {
       </div>
 
       <Cartao className={s.cartao}>
-        {lista.length === 0 ? (
+        {!carga.dados ? (
+          <EstadoDaCarga erro={carga.erro} carregando />
+        ) : lista.length === 0 ? (
           q ? (
             <EstadoVazio icone={<SearchX />} titulo="Nenhum paciente encontrado" descricao={`Nenhuma internação nesta aba corresponde a “${busca.trim()}”.`} />
           ) : (
@@ -94,7 +98,7 @@ export function ListaInternacoes() {
         ) : (
           <Tabela>
             <caption className="sr-only">
-              {rotuloAba(aba)} — {plural(lista.length, 'internação', 'internações')}
+              {rotuloAba(aba)}: {plural(lista.length, 'internação', 'internações')}
             </caption>
             <thead>
               <tr>
@@ -111,9 +115,9 @@ export function ListaInternacoes() {
             </thead>
             <tbody>
               {lista.map((i) => {
-                const paciente = buscarPaciente(i.pacienteId)!
-                const quarto = buscarQuarto(i.quartoId)!
-                const prof = buscarProfissional(i.profissionalId)!
+                const paciente = i.paciente
+                const quarto = quartos.find((x) => x.id === i.quartoId)
+                const prof = i.profissional
                 const dias = diasInternado(i)
                 return (
                   <Linha key={i.id} para={`/internacoes/${i.id}`}>
@@ -123,17 +127,17 @@ export function ListaInternacoes() {
                         para={`/pacientes/${paciente.id}`}
                         detalhe={
                           <>
-                            {idade(paciente.dataNascimento)} anos · <CpfProtegido cpf={paciente.cpf} className={s.cpf} />
+                            {paciente.idade} anos · <CpfProtegido cpf={paciente.cpf} className={s.cpf} />
                           </>
                         }
                       />
                     </Td>
                     <Td>
                       <div className={s.quarto}>
-                        <Link to={`/quartos/${quarto.id}`} className={cn(s.quartoNumero, 'tabular')} aria-label={`Quarto ${quarto.numero}`}>
-                          {quarto.numero}
+                        <Link to={`/quartos/${i.quartoId}`} className={cn(s.quartoNumero, 'tabular')} aria-label={`Quarto ${quarto?.numero ?? i.quartoId}`}>
+                          {quarto?.numero ?? i.quartoId}
                         </Link>
-                        <Etiqueta>{tiposQuarto[quarto.tipo].rotulo}</Etiqueta>
+                        {quarto && <Etiqueta>{tiposQuarto[quarto.tipo].rotulo}</Etiqueta>}
                       </div>
                     </Td>
                     <Td className={s.colunaResponsavel}>
@@ -152,7 +156,7 @@ export function ListaInternacoes() {
                       ) : i.dataEfetivaAlta ? (
                         <span className={cn(s.data, 'tabular')}>{formatarDataHora(i.dataEfetivaAlta)}</span>
                       ) : (
-                        <span className={s.semData}>—</span>
+                        <span className={s.semData}>Sem registro</span>
                       )}
                     </Td>
                     <Td>
@@ -177,7 +181,7 @@ export function ListaInternacoes() {
       {lista.length > 0 && (
         <p className={s.total}>
           {plural(lista.length, 'internação', 'internações')}
-          {aba === 'TODAS' ? ' — ativas mostram a alta prevista; encerradas, a efetiva.' : '.'}
+          {aba === 'TODAS' ? ': ativas mostram a alta prevista; encerradas, a efetiva.' : '.'}
         </p>
       )}
     </Pagina>

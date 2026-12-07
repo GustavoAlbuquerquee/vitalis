@@ -108,6 +108,23 @@ class PacienteControllerTest {
     }
 
     @Test
+    @DisplayName("GET por id deve devolver o endereco completo junto do texto formatado")
+    void getPorIdDeveDevolverOEnderecoCompletoJuntoDoTextoFormatado() throws Exception {
+        mockMvc.perform(post("/pacientes")
+                .contentType(MediaType.APPLICATION_JSON).content(PACIENTE_VALIDO));
+
+        mockMvc.perform(get("/pacientes/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.endereco", containsString("Rua das Acácias, 120")))
+                .andExpect(jsonPath("$.enderecoCompleto.logradouro").value("Rua das Acácias"))
+                .andExpect(jsonPath("$.enderecoCompleto.numero").value("120"))
+                .andExpect(jsonPath("$.enderecoCompleto.bairro").value("Vila Nova"))
+                .andExpect(jsonPath("$.enderecoCompleto.cidade").value("Belo Horizonte"))
+                .andExpect(jsonPath("$.enderecoCompleto.uf").value("MG"))
+                .andExpect(jsonPath("$.enderecoCompleto.cep").value("30110-000"));
+    }
+
+    @Test
     @DisplayName("GET da listagem deve devolver pagina com total")
     void getDaListagemDeveDevolverPaginaComTotal() throws Exception {
         mockMvc.perform(post("/pacientes")
@@ -134,5 +151,36 @@ class PacienteControllerTest {
         mockMvc.perform(get("/pacientes/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ativo").value(false));
+    }
+
+    @Test
+    @DisplayName("GET com ativo=false deve listar os desativados e o padrao continua listando os ativos")
+    void getComAtivoFalseDeveListarOsDesativados() throws Exception {
+        mockMvc.perform(post("/pacientes")
+                .contentType(MediaType.APPLICATION_JSON).content(PACIENTE_VALIDO));
+        mockMvc.perform(post("/pacientes")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(PACIENTE_VALIDO.replace("Maria Silva", "Joao Souza").replace("529.982.247-25", "168.995.350-09")));
+        mockMvc.perform(delete("/pacientes/1"));
+
+        mockMvc.perform(get("/pacientes").param("ativo", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalDeItens").value(1))
+                .andExpect(jsonPath("$.conteudo[0].nome").value("Maria Silva"))
+                .andExpect(jsonPath("$.conteudo[0].ativo").value(false));
+        mockMvc.perform(get("/pacientes").param("ativo", "true"))
+                .andExpect(jsonPath("$.totalDeItens").value(1))
+                .andExpect(jsonPath("$.conteudo[0].nome").value("Joao Souza"));
+        mockMvc.perform(get("/pacientes"))
+                .andExpect(jsonPath("$.totalDeItens").value(1))
+                .andExpect(jsonPath("$.conteudo[0].ativo").value(true));
+    }
+
+    @Test
+    @DisplayName("GET com ativo invalido deve devolver 400")
+    void getComAtivoInvalidoDeveDevolver400() throws Exception {
+        mockMvc.perform(get("/pacientes").param("ativo", "talvez"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("DADOS_INVALIDOS"));
     }
 }

@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.*;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -45,6 +46,25 @@ class EmergenciaApiTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get("/consultas").param("modalidade", "EMERGENCIA").param("status", "CONCLUIDA"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id));
+    }
+
+    @Test void segundaEmergenciaAbertaDoMesmoPacienteRetorna409() throws Exception {
+        long primeira = criar(emergencia());
+        postar(emergencia().put("prioridade", "ALTA")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ATENDIMENTO_INDISPONIVEL"))
+                .andExpect(jsonPath("$.mensagem", containsString("emergência aguardando ou em atendimento")))
+                .andExpect(jsonPath("$.detalhes.length()").value(1))
+                .andExpect(jsonPath("$.detalhes[0]")
+                        .value("Conclua ou cancele a emergência aberta do paciente antes de registrar outra"));
+        mvc.perform(delete("/consultas/{id}", primeira)).andExpect(status().isNoContent());
+
+        long segunda = criar(emergencia().put("prioridade", "ALTA"));
+        mvc.perform(delete("/consultas/{id}", segunda)).andExpect(status().isNoContent());
+    }
+
+    private long criar(ObjectNode dados) throws Exception {
+        MvcResult criada = postar(dados).andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(criada.getResponse().getContentAsString()).get("id").asLong();
     }
 
     @Test void rejeitaEnumsInvalidosAgendamentoEEstadoInjetado() throws Exception {

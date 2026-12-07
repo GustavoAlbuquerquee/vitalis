@@ -1,0 +1,36 @@
+stateDiagram-v2
+    direction LR
+
+    %% A situação não é armazenada: Quarto.getSituacao() a calcula a partir de
+    %% ativo, bloqueio e ocupação. O diagrama mostra como cada operação a altera.
+
+    [*] --> DISPONIVEL : new Quarto
+
+    DISPONIVEL --> OCUPADO : ocupar() no último leito
+    OCUPADO --> DISPONIVEL : liberar()
+
+    DISPONIVEL --> MANUTENCAO : definirBloqueio(MANUTENCAO) [sem internação ativa]
+    DISPONIVEL --> INTERDITADO : definirBloqueio(INTERDITADO) [sem internação ativa]
+    MANUTENCAO --> INTERDITADO : definirBloqueio(INTERDITADO)
+    INTERDITADO --> MANUTENCAO : definirBloqueio(MANUTENCAO)
+    MANUTENCAO --> DISPONIVEL : definirBloqueio(null)
+    INTERDITADO --> DISPONIVEL : definirBloqueio(null)
+
+    DISPONIVEL --> DESATIVADO : desativar() [sem internação ativa]
+    MANUTENCAO --> DESATIVADO : desativar()
+    INTERDITADO --> DESATIVADO : desativar()
+
+    DESATIVADO --> [*]
+
+    note right of DISPONIVEL
+        getSituacao(): DESATIVADO se ativo é falso;
+        senão o bloqueio, se houver; senão OCUPADO
+        quando a ocupação atinge capacidadeMaxima;
+        senão DISPONIVEL.
+    end note
+
+    note right of DESATIVADO
+        Desativação lógica e sem volta: o quarto sai da
+        listagem padrão e das vagas, mas segue acessível
+        pelo id e no histórico de internações.
+    end note
