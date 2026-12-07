@@ -27,7 +27,7 @@ public class ConsultaService {
     public static final Comparator<Consulta> POR_HORARIO =
             Comparator.comparing(Consulta::getInicio).thenComparing(Consulta::getId);
     public static final Comparator<Consulta> POR_PRIORIDADE =
-            Comparator.comparingInt(ConsultaService::pesoPrioridade).reversed()
+            Comparator.comparingInt(Consulta::getPesoPrioridade).reversed()
                     .thenComparing(Consulta::getCriadoEm).thenComparing(Consulta::getId);
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ConsultaService.class);
@@ -129,17 +129,10 @@ public class ConsultaService {
 
     public ConsultaResponse confirmar(Long id) { return alterar(id, Consulta::confirmar); }
     public ConsultaResponse iniciar(Long id) {
-        return alterar(id, c -> {
-            if (c instanceof AtendimentoEmergencia) ((AtendimentoEmergencia) c).iniciar(LocalDateTime.now(clock));
-            else c.iniciar();
-        });
+        return alterar(id, c -> c.iniciar(LocalDateTime.now(clock)));
     }
     public ConsultaResponse concluir(Long id, String observacoes) {
-        return alterar(id, c -> {
-            if (c instanceof AtendimentoEmergencia) {
-                ((AtendimentoEmergencia) c).concluir(observacoes, LocalDateTime.now(clock));
-            } else c.concluir(observacoes);
-        });
+        return alterar(id, c -> c.concluir(observacoes, LocalDateTime.now(clock)));
     }
     public ConsultaResponse registrarFalta(Long id) { return alterar(id, Consulta::registrarNaoComparecimento); }
     public ConsultaResponse registrarObservacoes(Long id, String observacoes) {
@@ -162,11 +155,6 @@ public class ConsultaService {
 
     private void persistir(Consulta consulta) {
         armazem.salvar(ConsultaRegistro.de(consulta));
-    }
-
-    private static int pesoPrioridade(Consulta consulta) {
-        return consulta instanceof AtendimentoEmergencia
-                ? ((AtendimentoEmergencia) consulta).getPrioridade().getPeso() : 0;
     }
 
     private void restaurar(ConsultaRegistro registro) {

@@ -27,6 +27,7 @@ public class AtendimentoEmergencia extends Consulta {
     @Override public ModalidadeConsulta getModalidade() { return ModalidadeConsulta.EMERGENCIA; }
 
     public PrioridadeEmergencia getPrioridade() { return prioridade; }
+    @Override public int getPesoPrioridade() { return prioridade.getPeso(); }
     public LocalDateTime getChegada() { return getCriadoEm(); }
     public LocalDateTime getIniciadoEm() { return iniciadoEm; }
     public LocalDateTime getConcluidoEm() { return concluidoEm; }
@@ -40,14 +41,14 @@ public class AtendimentoEmergencia extends Consulta {
     }
 
     @Override public void iniciar() { iniciar(LocalDateTime.now()); }
-    public void iniciar(LocalDateTime momento) {
+    @Override public void iniciar(LocalDateTime momento) {
         Campos.exigir(momento != null && !momento.isBefore(getChegada()), "Início não pode anteceder a chegada");
         super.iniciar();
         iniciadoEm = momento;
     }
 
     @Override public void concluir(String observacoes) { concluir(observacoes, LocalDateTime.now()); }
-    public void concluir(String observacoes, LocalDateTime momento) {
+    @Override public void concluir(String observacoes, LocalDateTime momento) {
         if (getStatus() != StatusConsulta.EM_ATENDIMENTO) {
             throw new TransicaoInvalidaException("A emergência precisa estar em atendimento para concluir");
         }

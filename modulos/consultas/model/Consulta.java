@@ -37,6 +37,10 @@ public abstract class Consulta extends Atendimento<Paciente, ProfissionalSaude> 
         definirObservacoes(observacoes);
     }
 
+    public void iniciar(LocalDateTime momento) { iniciar(); }
+    public void concluir(String observacoes, LocalDateTime momento) { concluir(observacoes); }
+    public int getPesoPrioridade() { return 0; }
+
     public final void registrarObservacoes(String observacoes) {
         if (status != StatusConsulta.CONCLUIDA) {
             throw new TransicaoInvalidaException("Observações médicas só podem ser registradas após a conclusão");
