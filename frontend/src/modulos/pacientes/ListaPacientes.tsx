@@ -10,9 +10,10 @@ import { useCarregar } from '@/api/useCarregar'
 import { hoje } from '@/lib/datas'
 import { cidadeDoEndereco, formatarData, formatarTelefone, plural } from '@/lib/formato'
 import { cn } from '@/lib/cn'
+import type { Paciente } from '@/tipos/dominio'
 import s from './ListaPacientes.module.css'
 
-type Filtro = 'todos' | 'internados'
+type Filtro = 'todos' | 'internados' | 'desativados'
 const POR_PAGINA = 12
 
 function filtroDaBusca(busca: string) {
@@ -27,24 +28,27 @@ export function ListaPacientes() {
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const [pagina, setPagina] = useState(0)
 
-  const pacientes = useCarregar(() => api.pacientes(filtroDaBusca(busca)), [busca])
+  const pacientes = useCarregar(() => Promise.all([api.pacientes(filtroDaBusca(busca)), api.pacientes(filtroDaBusca(busca), false)]), [busca])
   const contexto = useCarregar(() => Promise.all([api.internacoes({ status: 'ATIVA' }), api.quartos(), api.consultas({ status: 'CONCLUIDA' })]), [])
   const [ativas, quartos, concluidas] = contexto.dados ?? [[], [], []]
+  const [ativos, desativados] = pacientes.dados ?? [[], []]
 
-  const linhas = (pacientes.dados ?? []).map((p) => {
+  const montarLinha = (p: Paciente) => {
     const internacao = ativas.find((i) => i.pacienteId === p.id)
     const ultima = concluidas
       .filter((c) => c.pacienteId === p.id && c.data <= hoje())
       .sort((a, b) => `${a.data}${a.horario}`.localeCompare(`${b.data}${b.horario}`))
       .at(-1)
     return { p, internacao, quarto: internacao && quartos.find((q) => q.id === internacao.quartoId), ultima }
-  })
+  }
+  const linhas = ativos.map(montarLinha)
 
   const contagem = {
     todos: linhas.length,
     internados: linhas.filter((l) => l.internacao).length,
+    desativados: desativados.length,
   }
-  const filtradas = filtro === 'internados' ? linhas.filter((l) => l.internacao) : linhas
+  const filtradas = filtro === 'desativados' ? desativados.map(montarLinha) : filtro === 'internados' ? linhas.filter((l) => l.internacao) : linhas
   const paginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA))
   const atual = Math.min(pagina, paginas - 1)
   const visiveis = filtradas.slice(atual * POR_PAGINA, (atual + 1) * POR_PAGINA)
@@ -75,6 +79,7 @@ export function ListaPacientes() {
           opcoes={[
             { valor: 'todos', rotulo: 'Ativos', contagem: contagem.todos },
             { valor: 'internados', rotulo: 'Internados', contagem: contagem.internados },
+            { valor: 'desativados', rotulo: 'Desativados', contagem: contagem.desativados },
           ]}
         />
       </div>
@@ -121,7 +126,13 @@ export function ListaPacientes() {
                   <Td className={cn('tabular', s.dado)}>{formatarTelefone(p.telefone)}</Td>
                   <Td className={s.dado}>{cidadeDoEndereco(p.endereco) || <span className={s.apagado}>não informada</span>}</Td>
                   <Td>
-                    {internacao ? <Selo tom="brand">Internado · {quarto?.numero ?? internacao.quartoId}</Selo> : <span className={s.ambulatorial}>Ambulatorial</span>}
+                    {!p.ativo ? (
+                      <Selo tom="neutral">Desativado</Selo>
+                    ) : internacao ? (
+                      <Selo tom="brand">Internado · {quarto?.numero ?? internacao.quartoId}</Selo>
+                    ) : (
+                      <span className={s.ambulatorial}>Ambulatorial</span>
+                    )}
                   </Td>
                   <Td className={cn('tabular', s.dado)}>{ultima ? formatarData(ultima.data) : <span className={s.apagado}>nenhuma</span>}</Td>
                 </Linha>

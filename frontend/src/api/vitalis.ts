@@ -153,8 +153,8 @@ const atendimento = (a: Atendimento): Atendimento => ({ ...a, inicio: dataHora(a
 const historicoInternacao = (h: HistoricoInternacao): HistoricoInternacao => ({ ...h, entrada: dataHora(h.entrada), saida: dataHora(h.saida) })
 
 export const api = {
-  pacientes: (filtro: { nome?: string; cpf?: string } = {}) =>
-    obter<Pagina<PacienteApi>>('/pacientes', { ...filtro, tamanho: 1000 }).then((p) => p.conteudo.map(paciente)),
+  pacientes: (filtro: { nome?: string; cpf?: string } = {}, ativo = true) =>
+    obter<Pagina<PacienteApi>>('/pacientes', { ...filtro, ativo: ativo ? undefined : 'false', tamanho: 1000 }).then((p) => p.conteudo.map(paciente)),
   paciente: (id: number) => obter<PacienteApi>(`/pacientes/${id}`).then(paciente),
   cadastrarPaciente: (dados: DadosPaciente) => enviar<PacienteApi>('/pacientes', dados).then(paciente),
   atualizarPaciente: (id: number, dados: DadosPaciente) => substituir<PacienteApi>(`/pacientes/${id}`, dados).then(paciente),
