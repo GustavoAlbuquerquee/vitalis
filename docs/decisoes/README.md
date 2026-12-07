@@ -15,8 +15,9 @@ Por que registrar: daqui a dois meses ninguém lembra por que `Atendimento` é a
 | [0005](0005-hierarquias-da-sprint-2.md) | Hierarquias e máquinas de estado da Sprint 2 | **Proposta** — aguarda aceite do grupo |
 | [0006](0006-base-compartilhada-de-atendimentos.md) | Base compartilhada implementada na Trilha B | Implementada nesta branch; revisão do grupo pendente |
 | [0007](0007-adaptador-temporario-de-consultas.md) | Adaptador de consultas em memória e integração | Temporária |
-| [0008](0008-regra-tipo-quarto-informativo.md) | Tipo de quarto informativo | Aceita |
+| [0008](0008-regra-tipo-quarto-informativo.md) | Tipo de quarto informativo | Substituída pela ADR 0010 |
 | [0009](0009-persistencia-h2-com-registros.md) | Persistência em H2 com registros separados do modelo | Aceita |
+| [0010](0010-regras-de-capacidade-por-tipo-de-quarto.md) | Regras de capacidade por tipo de quarto | Aceita |
 
 ## Como escrever uma nova
 

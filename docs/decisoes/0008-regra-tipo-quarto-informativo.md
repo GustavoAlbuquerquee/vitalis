@@ -1,6 +1,6 @@
 # ADR 0008 — Tipo de quarto informativo
 
-**Status:** aceita
+**Status:** substituída pela [ADR 0010](0010-regras-de-capacidade-por-tipo-de-quarto.md)
 **Data:** 2026-11-09
 
 ## Contexto
