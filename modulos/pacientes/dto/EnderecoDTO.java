@@ -1,5 +1,6 @@
 package br.pucminas.vitalis.pacientes.dto;
 
+import br.pucminas.vitalis.comum.model.Endereco;
 import br.pucminas.vitalis.comum.model.UF;
 
 import javax.validation.constraints.NotBlank;
@@ -28,6 +29,28 @@ public class EnderecoDTO {
     @NotBlank(message = "cep é obrigatório")
     @Pattern(regexp = "\\d{5}-?\\d{3}", message = "cep deve ter 8 dígitos")
     private String cep;
+
+    public static EnderecoDTO de(Endereco endereco) {
+        if (endereco == null) {
+            return null;
+        }
+        EnderecoDTO dto = new EnderecoDTO();
+        dto.logradouro = endereco.getLogradouro();
+        dto.numero = endereco.getNumero();
+        dto.complemento = endereco.getComplemento();
+        dto.bairro = endereco.getBairro();
+        dto.cidade = endereco.getCidade();
+        dto.uf = endereco.getUf();
+        dto.cep = formatarCep(endereco.getCep());
+        return dto;
+    }
+
+    private static String formatarCep(String cep) {
+        if (cep == null || cep.length() != 8) {
+            return cep;
+        }
+        return cep.substring(0, 5) + "-" + cep.substring(5);
+    }
 
     public String getLogradouro() { return logradouro; }
     public void setLogradouro(String v) { this.logradouro = v; }

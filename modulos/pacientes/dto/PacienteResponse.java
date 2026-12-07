@@ -19,6 +19,7 @@ public final class PacienteResponse {
     private final String telefone;
     private final String email;
     private final String endereco;
+    private final EnderecoDTO enderecoCompleto;
     private final boolean ativo;
 
     private PacienteResponse(Paciente p) {
@@ -31,6 +32,7 @@ public final class PacienteResponse {
         this.email = p.getEmail();
         Endereco e = p.getEndereco();
         this.endereco = e == null ? null : e.getEnderecoFormatado();
+        this.enderecoCompleto = EnderecoDTO.de(e);
         this.ativo = p.isAtivo();
     }
 
@@ -46,5 +48,6 @@ public final class PacienteResponse {
     public String getTelefone() { return telefone; }
     public String getEmail() { return email; }
     public String getEndereco() { return endereco; }
+    public EnderecoDTO getEnderecoCompleto() { return enderecoCompleto; }
     public boolean isAtivo() { return ativo; }
 }
