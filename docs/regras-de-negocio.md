@@ -288,8 +288,10 @@ reservado.
 
 `ConsultaService.EMERGENCIA_EM_ABERTO` identifica emergências `AGUARDANDO` ou
 `EM_ATENDIMENTO`. Se o paciente já tem uma, a nova emergência é recusada com
-`AtendimentoIndisponivelException` (`409`, `ATENDIMENTO_INDISPONIVEL`). Depois
-da conclusão ou do cancelamento da anterior, uma nova é aceita.
+`AtendimentoIndisponivelException` (`409`, `ATENDIMENTO_INDISPONIVEL`), com a
+orientação "Conclua ou cancele a emergência aberta do paciente antes de
+registrar outra" em `detalhes`. Depois da conclusão ou do cancelamento da
+anterior, uma nova é aceita.
 
 **Cenários de teste:** `FilaEmergenciaTest` e `EmergenciaApiTest`.
 
@@ -314,7 +316,7 @@ cancelamento com `TransicaoInvalidaException` (`409`).
 disponibilidades, encaminhamentos nem atendimentos anteriores. Inativo, ele não
 recebe consultas (`PARTICIPANTE_INATIVO`, `409`) nem procedimentos (RN12) e não
 aparece em `GET /profissionais/disponiveis`. Um `PUT` com `ativo: true` o
-reativa.
+reativa; um `PUT` sem o campo `ativo` mantém a situação atual.
 
 `GET /profissionais/disponiveis` combina quatro `Predicate`: profissional
 ativo (`ProfissionalCadastroService.ATIVO`), área de atuação (`naArea`, que usa
@@ -336,6 +338,33 @@ o encaminhamento. Paciente inexistente responde `404`
 (`RecursoNaoEncontradoException`) e nada é gravado.
 
 **Cenários de teste:** `ProfissionalServiceTest` e `ComplementosApiTest`.
+
+### RN22: Paciente internado não é desativado
+
+**Dono:** [`pacientes`](../modulos/pacientes), consultando
+[`internacoes`](../modulos/internacoes)
+
+`DELETE /pacientes/{id}` pergunta a `PacienteInternacaoService` se o paciente
+tem internação `ATIVA`. Se tiver, `PacienteService.desativar` lança
+`PacienteComInternacaoAtivaException` (`409`, `PACIENTE_COM_INTERNACAO_ATIVA`),
+com a orientação de registrar a alta ou o cancelamento em `detalhes`, e o
+cadastro continua ativo. Depois da alta ou do cancelamento, a desativação é
+aceita. A transferência não basta, porque abre uma internação ativa no quarto
+novo.
+
+A interface `PacienteInternacaoService` fica no módulo `pacientes` e é
+implementada por `InternacaoService`, o mesmo método que impede internar duas
+vezes o mesmo paciente (RN15). Assim `pacientes` não acessa o repositório de
+internações e a regra não é escrita duas vezes (RN7).
+
+| Garantia | Onde |
+|---|---|
+| `PacienteService.desativar` consulta `possuiInternacaoAtiva` antes de desativar | Serviço |
+| `InternacaoService.possuiInternacaoAtiva` olha só as internações `ATIVA` | Serviço |
+| `GlobalExceptionHandler` traduz para `409` com orientação em `detalhes` | Controller |
+
+**Cenários de teste:** `PacienteServiceTest`, `CancelamentoInternacaoTest`,
+`GlobalExceptionHandlerTest` e `ComplementosApiTest`.
 
 ### Consultas, filtros e indicadores com interfaces funcionais
 
@@ -435,3 +464,4 @@ a agenda sem excluir o registro.
 | RN19 | `internacoes` | `TransicaoInvalidaException` | 409 |
 | RN20 | `profissionais` | `CondicaoAtendimentoException`, `ProfissionalIncompativelException`, `DadosInvalidosException` | 409, 422, 400 |
 | RN21 | `profissionais`, `pacientes` | `RecursoNaoEncontradoException` | 404 |
+| RN22 | `pacientes`, `internacoes` | `PacienteComInternacaoAtivaException` | 409 |
