@@ -12,6 +12,7 @@ import br.pucminas.vitalis.profissionais.model.TipoProfissional;
 import br.pucminas.vitalis.profissionais.service.ProfissionalCadastroService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -62,6 +63,12 @@ public class ProfissionalController {
     public ProfissionalSaude atualizar(@PathVariable Long id,
                                        @Valid @RequestBody ProfissionalRequest request) {
         return service.atualizar(id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> desativar(@PathVariable Long id) {
+        service.desativar(id);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/disponibilidades")

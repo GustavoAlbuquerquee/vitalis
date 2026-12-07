@@ -121,6 +121,12 @@ public class ProfissionalCadastroService implements ProfissionalService {
                 .collect(Collectors.toList());
     }
 
+    public synchronized void desativar(Long id) {
+        ProfissionalSaude profissional = buscar(id);
+        profissional.desativar();
+        persistir(profissional);
+    }
+
     public synchronized Disponibilidade adicionarDisponibilidade(Long id, DisponibilidadeRequest request) {
         ProfissionalSaude profissional = buscar(id);
         Disponibilidade nova;
