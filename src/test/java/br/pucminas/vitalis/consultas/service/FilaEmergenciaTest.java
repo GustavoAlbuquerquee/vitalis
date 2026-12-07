@@ -9,25 +9,31 @@ import br.pucminas.vitalis.profissionais.model.ClinicoGeral;
 import org.junit.jupiter.api.Test;
 import java.time.*;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FilaEmergenciaTest {
     private final ConsultaRepositoryMemoria repository = new ConsultaRepositoryMemoria();
     private final AgendaService agenda = new AgendaService(Collections.singletonList(repository));
-    private final Paciente paciente = new Paciente(1L, "Ana", null, null, "123");
+    private final AtomicLong pacientes = new AtomicLong();
     private final ClinicoGeral profissional = new ClinicoGeral(1L, "Bia", null, null, "CRM", Collections.emptyList());
 
     private ConsultaService service(int hora) {
-        return new ConsultaService(repository, id -> paciente, id -> profissional, agenda,
+        return new ConsultaService(repository, id -> new Paciente(id, "Paciente " + id, null, null, "123"),
+                id -> profissional, agenda,
                 Clock.fixed(Instant.parse(String.format("2030-01-01T%02d:00:00Z", hora + 3)),
                         ZoneId.of("America/Sao_Paulo")));
     }
 
     private long criar(int hora, PrioridadeEmergencia prioridade) {
+        return criar(hora, prioridade, pacientes.incrementAndGet());
+    }
+
+    private long criar(int hora, PrioridadeEmergencia prioridade, long pacienteId) {
         CriarConsultaRequest dados = new CriarConsultaRequest();
         dados.modalidade = ModalidadeConsulta.EMERGENCIA;
-        dados.pacienteId = 1L;
+        dados.pacienteId = pacienteId;
         dados.profissionalId = 1L;
         dados.motivo = "Urgência";
         dados.prioridade = prioridade;

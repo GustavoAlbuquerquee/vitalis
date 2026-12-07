@@ -29,6 +29,11 @@ public class ConsultaService {
     public static final Comparator<Consulta> POR_PRIORIDADE =
             Comparator.comparingInt(Consulta::getPesoPrioridade).reversed()
                     .thenComparing(Consulta::getCriadoEm).thenComparing(Consulta::getId);
+    private static final Set<SituacaoConsulta> SITUACOES_EM_ABERTO =
+            EnumSet.of(SituacaoConsulta.AGUARDANDO, SituacaoConsulta.EM_ATENDIMENTO);
+    public static final Predicate<Consulta> EMERGENCIA_EM_ABERTO =
+            Filtros.<Consulta, ModalidadeConsulta>igual(Consulta::getModalidade, ModalidadeConsulta.EMERGENCIA)
+                    .and(consulta -> SITUACOES_EM_ABERTO.contains(SituacaoConsulta.de(consulta)));
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ConsultaService.class);
 
@@ -76,6 +81,7 @@ public class ConsultaService {
             if (dados.modalidade == ModalidadeConsulta.EMERGENCIA) {
                 Campos.exigir(dados.data == null && dados.horario == null && dados.duracaoMinutos == null
                         && dados.especialidade == null, "Emergência não recebe agendamento ou especialidade");
+                validarEmergenciaUnica(paciente);
                 consulta = new AtendimentoEmergencia(id, paciente, profissional, dados.motivo, agora, dados.prioridade);
             } else {
                 Campos.exigir(dados.prioridade == null, "Prioridade é exclusiva de emergência");
@@ -146,6 +152,14 @@ public class ConsultaService {
             acao.accept(consulta);
             persistir(consulta);
             return new ConsultaResponse(consulta);
+        }
+    }
+
+    private void validarEmergenciaUnica(Paciente paciente) {
+        Predicate<Consulta> doPaciente = Filtros.<Consulta, Long>igual(c -> c.getPaciente().getId(), paciente.getId());
+        if (Filtros.contar(repository.listar(), EMERGENCIA_EM_ABERTO.and(doPaciente)) > 0) {
+            throw new AtendimentoIndisponivelException(
+                    "O paciente já possui uma emergência aguardando ou em atendimento");
         }
     }
 
