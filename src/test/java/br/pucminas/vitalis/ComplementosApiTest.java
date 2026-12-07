@@ -10,6 +10,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
+
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -187,5 +191,52 @@ class ComplementosApiTest {
                 .andExpect(jsonPath("$.pacienteId").value(paciente));
         mvc.perform(get("/profissionais/{id}/encaminhamentos", clinico)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void profissionaisDisponiveisPorAreaConsideramJanelaEAgenda() throws Exception {
+        String data = LocalDate.now().plusYears(1).with(TemporalAdjusters.next(DayOfWeek.WEDNESDAY)).toString();
+        long paciente = paciente("Paciente Neurologia", "16155940789");
+        long livre = comAgenda(profissional("ESPECIALISTA", "CMP-NEURO-1", "NEUROLOGIA"));
+        long ocupado = comAgenda(profissional("ESPECIALISTA", "CMP-NEURO-2", "NEUROLOGIA"));
+        profissional("ESPECIALISTA", "CMP-NEURO-3", "NEUROLOGIA");
+        criar("/consultas", mapper.createObjectNode().put("modalidade", "ESPECIALIZADA").put("pacienteId", paciente)
+                .put("profissionalId", ocupado).put("especialidade", "NEUROLOGIA").put("data", data)
+                .put("horario", "09:00").put("duracaoMinutos", 30).put("motivo", "Avaliação"));
+
+        mvc.perform(get("/profissionais/disponiveis").param("especialidade", "NEUROLOGIA")
+                        .param("inicio", data + "T09:00:00").param("fim", data + "T09:30:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(livre))
+                .andExpect(jsonPath("$[0].especialidade").value("NEUROLOGIA"));
+        mvc.perform(get("/profissionais/disponiveis").param("especialidade", "NEUROLOGIA")
+                        .param("inicio", data + "T10:00:00").param("fim", data + "T10:30:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get("/profissionais/disponiveis").param("especialidade", "NEUROLOGIA")
+                        .param("inicio", data + "T20:00:00").param("fim", data + "T20:30:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        mvc.perform(get("/profissionais/disponiveis").param("especialidade", "NEUROLOGIA")
+                        .param("inicio", data + "T10:30:00").param("fim", data + "T10:00:00"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("DADOS_INVALIDOS"));
+        mvc.perform(get("/profissionais/disponiveis").param("especialidade", "NEUROLOGIA")
+                        .param("inicio", data + "T10:00:00"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/profissionais/disponiveis").param("especialidade", "ASTROLOGIA")
+                        .param("inicio", data + "T10:00:00").param("fim", data + "T10:30:00"))
+                .andExpect(status().isBadRequest());
+    }
+
+    private long comAgenda(long profissionalId) throws Exception {
+        for (String dia : new String[]{"SEGUNDA", "TERCA", "QUARTA", "QUINTA", "SEXTA", "SABADO", "DOMINGO"}) {
+            postar("/profissionais/" + profissionalId + "/disponibilidades", mapper.createObjectNode()
+                    .put("diaSemana", dia).put("horaInicio", "08:00").put("horaFim", "18:00"))
+                    .andExpect(status().isCreated());
+        }
+        return profissionalId;
     }
 }
