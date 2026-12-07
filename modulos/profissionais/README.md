@@ -68,7 +68,7 @@ ATIVO.and(naArea(especialidade))
 | `GET` | `/profissionais/{id}` | Busca por identificador |
 | `GET` | `/profissionais?especialidade=&tipo=` | Lista, com filtros por especialidade e categoria |
 | `GET` | `/profissionais/disponiveis?especialidade=&inicio=&fim=` | Profissionais ativos da área, com janela e agenda livres no período |
-| `PUT` | `/profissionais/{id}` | Atualiza o cadastro |
+| `PUT` | `/profissionais/{id}` | Atualiza o cadastro; sem o campo `ativo`, mantém a situação atual |
 | `DELETE` | `/profissionais/{id}` | Desativa o profissional (desativação lógica) |
 | `POST` | `/profissionais/{id}/disponibilidades` | Define uma janela de atendimento |
 | `POST` | `/profissionais/{id}/encaminhamentos` | Registra encaminhamento de paciente pelo clínico geral |
