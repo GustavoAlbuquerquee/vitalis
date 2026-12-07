@@ -97,18 +97,14 @@ public class ProcedimentoCirurgico extends Atendimento<Paciente, Cirurgiao> {
     }
 
     private void validarInicio(LocalDateTime dataHoraInicio) {
-        if (status != StatusProcedimento.AGENDADO) {
-            throw new TransicaoInvalidaException("Somente um procedimento agendado pode ser iniciado");
-        }
+        exigirTransicao(StatusProcedimento.EM_ANDAMENTO, "Somente um procedimento agendado pode ser iniciado");
         if (dataHoraInicio == null) {
             throw new IllegalArgumentException("A data e hora efetivas de início são obrigatórias");
         }
     }
 
     public void concluir(LocalDateTime dataHoraConclusao, String observacoesPosOperatorias) {
-        if (status != StatusProcedimento.EM_ANDAMENTO) {
-            throw new TransicaoInvalidaException("O procedimento precisa ser iniciado antes de ser concluído");
-        }
+        exigirTransicao(StatusProcedimento.CONCLUIDO, "O procedimento precisa ser iniciado antes de ser concluído");
         if (dataHoraConclusao == null || dataHoraConclusao.isBefore(dataHoraEfetiva)) {
             throw new IllegalArgumentException("A conclusão deve ocorrer após o início efetivo");
         }
@@ -118,10 +114,15 @@ public class ProcedimentoCirurgico extends Atendimento<Paciente, Cirurgiao> {
     }
 
     public void cancelar() {
-        if (status != StatusProcedimento.AGENDADO && status != StatusProcedimento.EM_ANDAMENTO) {
-            throw new TransicaoInvalidaException("Somente procedimentos agendados ou em andamento podem ser cancelados");
-        }
+        exigirTransicao(StatusProcedimento.CANCELADO,
+                "Somente procedimentos agendados ou em andamento podem ser cancelados");
         status = StatusProcedimento.CANCELADO;
+    }
+
+    private void exigirTransicao(StatusProcedimento destino, String mensagem) {
+        if (!status.permite(destino)) {
+            throw new TransicaoInvalidaException(mensagem);
+        }
     }
 
     public Long getPacienteId() { return getPaciente().getId(); }
