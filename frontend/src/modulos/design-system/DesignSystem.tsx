@@ -37,9 +37,11 @@ import { Pessoa } from '@/componentes/dominio'
 import { Pulseira } from '@/componentes/Pulseira'
 import { CpfProtegido } from '@/componentes/CpfProtegido'
 import StatusMark from '@/ds/react-bits/StatusMark'
-import { buscarPaciente } from '@/api'
+import { api } from '@/api/vitalis'
+import { useCarregar } from '@/api/useCarregar'
+import { EstadoDaCarga } from '@/componentes/ErroApi'
 import { MarcaVitalis } from '@/app/Logo'
-import { situacaoQuarto, statusConsulta, statusInternacao, tiposRegistro, type Tom } from '@/lib/rotulos'
+import { situacaoQuarto, statusConsulta, statusInternacao, statusProcedimento, type Tom } from '@/lib/rotulos'
 import { cn } from '@/lib/cn'
 import s from './DesignSystem.module.css'
 
@@ -132,6 +134,7 @@ const indice = [
 
 export function DesignSystem() {
   const avisar = useAviso()
+  const exemplo = useCarregar(() => api.pacientes().then((lista) => lista[0]), [])
   const [modal, setModal] = useState(false)
   const [aba, setAba] = useState('geral')
   const [seg, setSeg] = useState('dia')
@@ -323,8 +326,8 @@ export function DesignSystem() {
                   </Selo>
                 ))}
               </Exemplo>
-              <Exemplo titulo="TipoRegistro · etiquetas">
-                {Object.values(tiposRegistro).map((s) => (
+              <Exemplo titulo="StatusProcedimento · etiquetas">
+                {Object.values(statusProcedimento).map((s) => (
                   <Selo key={s.rotulo} tom={s.tom} ponto={false}>
                     {s.rotulo}
                   </Selo>
@@ -445,7 +448,7 @@ export function DesignSystem() {
           >
             <div className={s.pilha}>
               <Exemplo titulo="Pulseira de identificação · cabeçalho da ficha do paciente" className={s.exemploBloco}>
-                <Pulseira paciente={buscarPaciente(3)!} quarto="201" />
+                {exemplo.dados ? <Pulseira paciente={exemplo.dados} quarto="201" /> : <EstadoDaCarga erro={exemplo.erro} carregando={exemplo.carregando} titulo="Carregando um paciente da API…" />}
               </Exemplo>
               <div className={s.grade3}>
                 <Exemplo titulo="CPF protegido · passe o mouse">
