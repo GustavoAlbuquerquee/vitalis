@@ -2,6 +2,7 @@ package br.pucminas.vitalis;
 
 import br.pucminas.vitalis.comum.model.UF;
 import br.pucminas.vitalis.comum.service.AgendaService;
+import br.pucminas.vitalis.comum.service.TipoQuartoIncompativelException;
 import br.pucminas.vitalis.consultas.dto.ConsultaResponse;
 import br.pucminas.vitalis.consultas.dto.CriarConsultaRequest;
 import br.pucminas.vitalis.consultas.model.ModalidadeConsulta;
@@ -37,6 +38,7 @@ import br.pucminas.vitalis.quartos.dto.QuartoRequest;
 import br.pucminas.vitalis.quartos.model.Quarto;
 import br.pucminas.vitalis.quartos.model.SituacaoQuarto;
 import br.pucminas.vitalis.quartos.model.TipoQuarto;
+import br.pucminas.vitalis.quartos.repository.QuartoRegistro;
 import br.pucminas.vitalis.quartos.repository.QuartoRegistroRepository;
 import br.pucminas.vitalis.quartos.service.QuartoService;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,7 @@ import java.time.LocalTime;
 import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
@@ -125,6 +128,21 @@ class PersistenciaTest {
         assertTrue(novo.getId() > quarto.getId());
     }
 
+    @Test
+    void quartoAntigoForaDaRegraDoTipoContinuaSendoRestaurado() {
+        Quarto legado = new Quarto(9001L, "LEGADO-UTI", 4, 3, TipoQuarto.UTI);
+        quartosNoBanco.save(QuartoRegistro.de(legado));
+
+        QuartoService quartosReabertos = new QuartoService(quartosNoBanco);
+
+        Quarto restaurado = quartosReabertos.buscar(9001L);
+        assertEquals(TipoQuarto.UTI, restaurado.getTipo());
+        assertEquals(3, restaurado.getCapacidadeMaxima());
+        assertEquals(3, restaurado.getVagasDisponiveis());
+        assertThrows(TipoQuartoIncompativelException.class,
+                () -> quartosReabertos.cadastrar(requisicaoQuarto("NOVA-UTI", 3, TipoQuarto.UTI)));
+    }
+
     private Long paciente(String nome, String cpf) {
         EnderecoDTO endereco = new EnderecoDTO();
         endereco.setLogradouro("Rua B");
@@ -181,11 +199,15 @@ class PersistenciaTest {
     }
 
     private QuartoRequest requisicaoQuarto(String numero, int capacidade) {
+        return requisicaoQuarto(numero, capacidade, TipoQuarto.ENFERMARIA);
+    }
+
+    private QuartoRequest requisicaoQuarto(String numero, int capacidade, TipoQuarto tipo) {
         QuartoRequest request = new QuartoRequest();
         request.setNumero(numero);
         request.setAndar(5);
         request.setCapacidadeMaxima(capacidade);
-        request.setTipo(TipoQuarto.ENFERMARIA);
+        request.setTipo(tipo);
         return request;
     }
 
