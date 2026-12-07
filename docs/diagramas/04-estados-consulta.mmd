@@ -1,15 +1,19 @@
 stateDiagram-v2
     direction LR
 
-    [*] --> AGENDADA : agendar()
+    %% Transições de StatusConsulta.permite(), validadas por Transicoes.validar()
+    %% dentro de Consulta. Tentativa fora da tabela: TransicaoInvalidaException (409).
+
+    [*] --> AGENDADA : new ConsultaRotina ou ConsultaEspecializada
+    [*] --> CONFIRMADA : new AtendimentoEmergencia
 
     AGENDADA --> CONFIRMADA : confirmar()
     AGENDADA --> CANCELADA : cancelar()
-    AGENDADA --> NAO_COMPARECEU : registrarAusencia()
+    AGENDADA --> NAO_COMPARECEU : registrarNaoComparecimento()
 
     CONFIRMADA --> EM_ATENDIMENTO : iniciar()
     CONFIRMADA --> CANCELADA : cancelar()
-    CONFIRMADA --> NAO_COMPARECEU : registrarAusencia()
+    CONFIRMADA --> NAO_COMPARECEU : registrarNaoComparecimento()
 
     EM_ATENDIMENTO --> CONCLUIDA : concluir(observacoes)
     EM_ATENDIMENTO --> CANCELADA : cancelar()
@@ -18,13 +22,14 @@ stateDiagram-v2
     CANCELADA --> [*]
     NAO_COMPARECEU --> [*]
 
-    note right of CONCLUIDA
-        Estado final. Uma consulta concluída
-        nunca volta a ser agendada.
+    note right of CONFIRMADA
+        Emergência nasce aqui: a chegada confirma a presença.
+        A API mostra AGUARDANDO (SituacaoConsulta.de).
+        Na emergência, confirmar() e registrarNaoComparecimento()
+        lançam TransicaoInvalidaException.
     end note
 
-    note right of CANCELADA
-        Estado final. Para reatender o paciente,
-        agenda-se uma consulta nova — a cancelada
-        não é reaproveitada.
+    note right of CONCLUIDA
+        Estado final. registrarObservacoes() só é aceito aqui.
+        Para reatender, cria-se uma consulta nova.
     end note

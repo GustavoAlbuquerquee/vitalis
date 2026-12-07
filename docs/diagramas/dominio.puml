@@ -1,267 +1,431 @@
-@startuml Vitalis-Diagrama-de-Classes-Sprint-2
-' Vitalis - Sistema de Informacao Hospitalar
-' Sprint 2 - PUC Minas - Engenharia de Software - Programacao Modular
+@startuml dominio
+' Vitalis: modelo de domínio, espelho de 01-dominio.mmd.
+' Conferido com modulos/*/model e com AgendaService/FonteAgenda (modulos/comum/service).
+' Omitidos: getters, setters, construtores e os curingas <?, ?> dos genéricos.
+' Para exportar: java -jar plantuml.jar -tsvg docs/diagramas/dominio.puml
 
+title Vitalis: modelo de domínio
+left to right direction
 skinparam classAttributeIconSize 0
-skinparam linetype ortho
+skinparam shadowing false
+skinparam packageStyle rectangle
 hide empty members
 
-package "model" {
-
-    abstract class Pessoa {
-        # id : Long
-        # nome : String
-        # telefone : String
-        # email : String
-        # ativo : boolean
-        + {abstract} getIdentificacaoPrincipal() : String
-        + {abstract} getTipo() : String
-    }
-
-    class Paciente extends Pessoa {
-        - cpf : String
-        - dataNascimento : LocalDate
-        - endereco : Endereco
-        + getIdade() : int
-        + estaInternado() : boolean
-    }
-
-    abstract class ProfissionalSaude extends Pessoa {
-        # registroProfissional : String
-        # disponibilidades : List<Disponibilidade>
-        + {abstract} podeRealizar(a : Atendimento) : boolean
-        + {abstract} getAtribuicao() : String
-        + estaDisponivelEm(ini : LocalDateTime, fim : LocalDateTime) : boolean
-        + possuiConflito(novo : Atendimento) : boolean
-    }
-
-    class ClinicoGeral extends ProfissionalSaude {
-        + encaminhar(pacienteId : Long, e : Especialidade, motivo : String) : Encaminhamento
-    }
-
-    class Especialista extends ProfissionalSaude {
-        - especialidade : Especialidade
-        + atendeNaEspecialidade(e : Especialidade) : boolean
-    }
-
-    class Cirurgiao extends ProfissionalSaude {
-        - areaCirurgica : String
-    }
-
-    class Encaminhamento {
-        - id : Long
-        - origem : ClinicoGeral
-        - paciente : Paciente
-        - especialidadeDestino : Especialidade
-        - motivo : String
-        - emitidoEm : LocalDateTime
-        - atendido : boolean
-        + marcarComoAtendido() : void
-    }
-
-    class Endereco <<value object>> {
-        - logradouro : String
-        - numero : String
-        - bairro : String
-        - cidade : String
-        - uf : UF
-        - cep : String
-    }
-
-    class Disponibilidade {
-        - diaSemana : DiaSemana
-        - horaInicio : LocalTime
-        - horaFim : LocalTime
-        - ativo : boolean
-        + cobre(momento : LocalDateTime) : boolean
-        + sobrepoe(outra : Disponibilidade) : boolean
-    }
-
-    abstract class Atendimento {
-        # id : Long
-        # paciente : Paciente
-        # profissional : ProfissionalSaude
-        # observacoes : String
-        # criadoEm : LocalDateTime
-        + {abstract} getInicio() : LocalDateTime
-        + {abstract} getFim() : LocalDateTime
-        + {abstract} validarCondicoes() : void
-        + conflitaCom(outro : Atendimento) : boolean
-        + ocupaAgenda() : boolean
-    }
-
-    abstract class Consulta extends Atendimento {
-        # motivo : String
-        # status : StatusConsulta
-        + confirmar() : void
-        + iniciar() : void
-        + concluir(obs : String) : void
-        + cancelar() : void
-        + registrarNaoComparecimento() : void
-    }
-
-    abstract class ConsultaAgendada extends Consulta {
-        - inicio : LocalDateTime
-        - duracaoMinutos : int
-        - agenda : AgendaService
-        + validarAgenda() : void
-        + getData() : LocalDate
-        + getHorario() : LocalTime
-    }
-
-    class ConsultaRotina extends ConsultaAgendada {
-        + validarCondicoes() : void
-    }
-
-    class ConsultaEspecializada extends ConsultaAgendada {
-        - especialidade : Especialidade
-        + validarCondicoes() : void
-    }
-
-    class AtendimentoEmergencia extends Consulta {
-        - prioridade : PrioridadeEmergencia
-        - chegadaEm : LocalDateTime
-        + validarCondicoes() : void
-        + aguardaAvaliacao() : boolean
-        + ocupaAgenda() : boolean
-    }
-
-    class ProcedimentoCirurgico extends Atendimento {
-        - descricao : String
-        - tipoCirurgia : String
-        - observacoesPreOperatorias : String
-        - observacoesPosOperatorias : String
-        - dataHoraPrevista : LocalDateTime
-        - dataHoraEfetiva : LocalDateTime
-        - dataHoraConclusao : LocalDateTime
-        - status : StatusProcedimento
-        + iniciar(inicio : LocalDateTime) : void
-        + concluir(dataHoraConclusao : LocalDateTime, obsPos : String) : void
-        + cancelar() : void
-        + validarCondicoes() : void
-    }
-
-    class Internacao extends Atendimento {
-        - quarto : Quarto
-        - dataEntrada : LocalDateTime
-        - dataPrevistaAlta : LocalDate
-        - dataEfetivaAlta : LocalDateTime
-        - status : StatusInternacao
-        + registrarAlta(d : LocalDateTime, obs : String) : void
-        + transferirPara(novo : Quarto) : void
-        + estaAtiva() : boolean
-        + validarCondicoes() : void
-    }
-
-    class Quarto {
-        - numero : String
-        - andar : int
-        - capacidadeMaxima : int
-        - tipo : TipoQuarto
-        - situacao : SituacaoQuarto
-        + getOcupacaoAtual() : int
-        + estaDisponivel() : boolean
-        + aceita(p : Paciente) : boolean
-        + ocupar(i : Internacao) : void
-        + liberar(i : Internacao) : void
-        + atualizarSituacao() : void
-    }
-
-    class RegistroClinico {
-        - atendimento : Atendimento
-        - autor : ProfissionalSaude
-        - tipo : TipoRegistro
-        - descricao : String
-        - dataRegistro : LocalDateTime
-    }
-
-    class HistoricoMedico <<aggregate>> {
-        - paciente : Paciente
-        - atendimentos : List<Atendimento>
-        - registros : List<RegistroClinico>
-        + getUltimoAtendimento() : Atendimento
-        + filtrarPorPeriodo(ini : LocalDate, fim : LocalDate) : List<Atendimento>
-    }
-}
-
 package "comum" {
-    interface EstadoTransicionavel<E> {
-        + getEstado() : E
-        + transicoesValidasDe(atual : E) : Set<E>
-        + podeTransitarPara(novo : E) : boolean
-        + transitarPara(novo : E) : void
-    }
+  abstract class Pessoa {
+    - id : Long
+    - nome : String
+    - telefone : String
+    - email : String
+    - ativo : boolean
+    - criadoEm : LocalDateTime
+    {abstract} + getIdentificacaoPrincipal() : String
+    {abstract} + getTipo() : String
+    + desativar() : void
+    + reativar() : void
+  }
+
+  class Endereco <<value object>> {
+    - logradouro : String
+    - numero : String
+    - complemento : String
+    - bairro : String
+    - cidade : String
+    - uf : UF
+    - cep : String
+    + getEnderecoFormatado() : String
+  }
+
+  enum UF {
+    AC, AL, AP, AM, BA, CE, DF
+    ES, GO, MA, MT, MS, MG, PA
+    PB, PR, PE, PI, RJ, RN, RS
+    RO, RR, SC, SP, SE, TO
+  }
+
+  abstract class "Atendimento<P extends Pessoa, R extends Pessoa>" as Atendimento {
+    - id : Long
+    - paciente : P
+    - profissional : R
+    - criadoEm : LocalDateTime
+    - observacoes : String
+    {abstract} + getInicio() : LocalDateTime
+    {abstract} + getFim() : LocalDateTime
+    {abstract} + validarCondicoes() : void
+    {abstract} + getModalidadeAtendimento() : String
+    {abstract} + getSituacaoAtendimento() : String
+    + conflitaCom(outro : Atendimento) : boolean
+    + conflitaCom(outro : Atendimento, recurso : Function) : boolean
+    + sobrepoe(outro : Atendimento) : boolean
+    + sobrepoe(inicio : LocalDateTime, fim : LocalDateTime) : boolean
+    + ocupaAgenda() : boolean
+    + getLocalReservado() : String
+    # definirObservacoes(observacoes : String) : void
+  }
+
+  class AgendaService <<Service>> {
+    {static} - RESTRICOES : List<Restricao>
+    - fontes : List<FonteAgenda>
+    + listarAtendimentos() : List<Atendimento>
+    + validarAusenciaDeConflito(novo : Atendimento) : void
+    + validarAusenciaDeConflito(novo : Atendimento, atendimentoSubstituido : Atendimento) : void
+    + estaLivre(recurso : Function, valor : Object, inicio : LocalDateTime, fim : LocalDateTime) : boolean
+    + profissionalLivre(profissionalId : Long, inicio : LocalDateTime, fim : LocalDateTime) : boolean
+  }
+
+  interface FonteAgenda {
+    + listarAtendimentos() : List<Atendimento>
+  }
+
+  interface "EstadoTransicionavel<E extends Enum<E>>" as EstadoTransicionavel {
+    + permite(destino : E) : boolean
+  }
+
+  class Transicoes <<utility>> {
+    {static} + validar(atual : E, destino : E) : E
+  }
+
+  class Campos <<utility>> {
+    {static} + exigir(condicao : boolean, mensagem : String) : void
+    {static} + texto(valor : String, campo : String) : String
+  }
 }
 
-package "model.enums" {
-    enum StatusConsulta {
-        AGENDADA
-        CONFIRMADA
-        EM_ATENDIMENTO
-        CONCLUIDA
-        CANCELADA
-        NAO_COMPARECEU
-    }
-    enum PrioridadeEmergencia {
-        BAIXA
-        MODERADA
-        ALTA
-        CRITICA
-    }
-    enum StatusProcedimento {
-        AGENDADO
-        EM_ANDAMENTO
-        CONCLUIDO
-        CANCELADO
-    }
-    enum Especialidade {
-        CARDIOLOGIA
-        NEUROLOGIA
-        ORTOPEDIA
-        PEDIATRIA
-        GINECOLOGIA
-        CIRURGIA_GERAL
-    }
-    enum StatusInternacao {
-        ATIVA
-        ALTA_CONCEDIDA
-        TRANSFERIDA
-        CANCELADA
-    }
-    enum SituacaoQuarto {
-        DISPONIVEL
-        OCUPADO
-        MANUTENCAO
-        INTERDITADO
-    }
-    enum TipoQuarto {
-        ENFERMARIA
-        APARTAMENTO
-        UTI
-        ISOLAMENTO
-    }
+package "pacientes" {
+  class Paciente {
+    - cpf : String
+    - dataNascimento : LocalDate
+    - endereco : Endereco
+    + getIdentificacaoPrincipal() : String
+    + getTipo() : String
+    + getIdade() : int
+    + temDataNascimentoValida() : boolean
+    + getCpfFormatado() : String
+  }
 }
 
-StatusConsulta ..|> EstadoTransicionavel
+package "profissionais" {
+  abstract class ProfissionalSaude {
+    - registroProfissional : String
+    - disponibilidades : List<Disponibilidade>
+    + adicionarDisponibilidade(nova : Disponibilidade) : void
+    + estaDisponivelEm(inicio : LocalDateTime, fim : LocalDateTime) : boolean
+    + atuaNaArea(area : Especialidade) : boolean
+    + getIdentificacaoPrincipal() : String
+  }
 
-Paciente "1" *-- "1" Endereco : possui >
-Paciente "1" o-- "0..*" Atendimento : recebe >
-ProfissionalSaude "1" o-- "0..*" Atendimento : realiza >
-ProfissionalSaude "1" *-- "0..*" Disponibilidade : define >
-ClinicoGeral "1" o-- "0..*" Encaminhamento : emite >
-Cirurgiao "1" o-- "0..*" ProcedimentoCirurgico : executa >
-Quarto "1" o-- "0..*" Internacao : aloja >
-Atendimento "1" *-- "0..*" RegistroClinico : gera >
-HistoricoMedico "1" --> "1" Paciente : consolida >
+  class ClinicoGeral {
+    + getTipo() : String
+    + atuaNaArea(area : Especialidade) : boolean
+    + encaminhar(pacienteId : Long, especialidade : Especialidade, motivo : String) : Encaminhamento
+  }
 
+  class Especialista {
+    - especialidade : Especialidade
+    + getTipo() : String
+    + atendeNaEspecialidade(solicitada : Especialidade) : boolean
+    + atuaNaArea(area : Especialidade) : boolean
+  }
+
+  class Cirurgiao {
+    - areaCirurgica : String
+    + getTipo() : String
+  }
+
+  class Disponibilidade {
+    - id : Long
+    - diaSemana : DiaSemana
+    - horaInicio : LocalTime
+    - horaFim : LocalTime
+    + sobrepoe(outra : Disponibilidade) : boolean
+    + contem(inicio : LocalTime, fim : LocalTime) : boolean
+    + contem(inicio : LocalDateTime, fim : LocalDateTime) : boolean
+  }
+
+  class Encaminhamento {
+    - pacienteId : Long
+    - clinicoGeralId : Long
+    - especialidade : Especialidade
+    - motivo : String
+  }
+
+  enum TipoProfissional {
+    CLINICO_GERAL
+    ESPECIALISTA
+    CIRURGIAO
+  }
+
+  enum Especialidade {
+    CLINICA_GERAL
+    CARDIOLOGIA
+    PEDIATRIA
+    ORTOPEDIA
+    GINECOLOGIA
+    NEUROLOGIA
+    ENFERMAGEM
+    FISIOTERAPIA
+  }
+
+  enum DiaSemana {
+    SEGUNDA
+    TERCA
+    QUARTA
+    QUINTA
+    SEXTA
+    SABADO
+    DOMINGO
+  }
+}
+
+package "consultas" {
+  abstract class Consulta {
+    - motivo : String
+    - status : StatusConsulta
+    + confirmar() : void
+    + iniciar() : void
+    + iniciar(momento : LocalDateTime) : void
+    + concluir(observacoes : String) : void
+    + concluir(observacoes : String, momento : LocalDateTime) : void
+    + cancelar() : void
+    + registrarNaoComparecimento() : void
+    + registrarObservacoes(observacoes : String) : void
+    + getPesoPrioridade() : int
+    + ocupaAgenda() : boolean
+    {abstract} + getModalidade() : ModalidadeConsulta
+    + getModalidadeAtendimento() : String
+    + getSituacaoAtendimento() : String
+    # validarParticipantes() : void
+    - transicionar(destino : StatusConsulta) : void
+  }
+
+  abstract class ConsultaAgendada {
+    - inicio : LocalDateTime
+    - duracaoMinutos : int
+    - agenda : AgendaService
+    # validarAgenda() : void
+    + getInicio() : LocalDateTime
+    + getFim() : LocalDateTime
+    + getData() : LocalDate
+    + getHorario() : LocalTime
+    + getDuracaoMinutos() : int
+  }
+
+  class ConsultaRotina {
+    + validarCondicoes() : void
+    + getModalidade() : ModalidadeConsulta
+  }
+
+  class ConsultaEspecializada {
+    - especialidade : Especialidade
+    + validarCondicoes() : void
+    + validarCompatibilidade() : void
+    + getModalidade() : ModalidadeConsulta
+  }
+
+  class AtendimentoEmergencia {
+    - prioridade : PrioridadeEmergencia
+    - iniciadoEm : LocalDateTime
+    - concluidoEm : LocalDateTime
+    + validarCondicoes() : void
+    + getInicio() : LocalDateTime
+    + getFim() : LocalDateTime
+    + ocupaAgenda() : boolean
+    + getModalidade() : ModalidadeConsulta
+    + getPesoPrioridade() : int
+    + getChegada() : LocalDateTime
+    + confirmar() : void
+    + registrarNaoComparecimento() : void
+    + iniciar(momento : LocalDateTime) : void
+    + concluir(observacoes : String, momento : LocalDateTime) : void
+  }
+
+  enum ModalidadeConsulta {
+    ROTINA
+    ESPECIALIZADA
+    EMERGENCIA
+  }
+
+  enum StatusConsulta {
+    AGENDADA
+    CONFIRMADA
+    EM_ATENDIMENTO
+    CONCLUIDA
+    CANCELADA
+    NAO_COMPARECEU
+    + permite(destino : StatusConsulta) : boolean
+  }
+
+  enum SituacaoConsulta {
+    AGENDADA
+    CONFIRMADA
+    EM_ATENDIMENTO
+    CONCLUIDA
+    CANCELADA
+    NAO_COMPARECEU
+    AGUARDANDO
+    {static} + de(consulta : Consulta) : SituacaoConsulta
+  }
+
+  enum PrioridadeEmergencia {
+    BAIXA [peso 1]
+    MODERADA [peso 2]
+    ALTA [peso 3]
+    CRITICA [peso 4]
+    - peso : int
+    + getPeso() : int
+  }
+}
+
+package "procedimentos" {
+  class ProcedimentoCirurgico {
+    {static} + DURACAO_PADRAO_MINUTOS : int
+    - descricao : String
+    - tipoCirurgia : String
+    - observacoesPreOperatorias : String
+    - observacoesPosOperatorias : String
+    - dataHoraPrevista : LocalDateTime
+    - dataHoraEfetiva : LocalDateTime
+    - dataHoraConclusao : LocalDateTime
+    - status : StatusProcedimento
+    - salaCirurgica : String
+    - duracaoMinutos : int
+    + validarCondicoes() : void
+    + getInicio() : LocalDateTime
+    + getFim() : LocalDateTime
+    + ocupaAgenda() : boolean
+    + getLocalReservado() : String
+    + iniciar(dataHoraInicio : LocalDateTime) : void
+    + prepararInicio(dataHoraInicio : LocalDateTime) : ProcedimentoCirurgico
+    + concluir(dataHoraConclusao : LocalDateTime, observacoesPosOperatorias : String) : void
+    + cancelar() : void
+    + getCirurgiao() : Cirurgiao
+    - exigirTransicao(destino : StatusProcedimento, mensagem : String) : void
+  }
+
+  enum StatusProcedimento {
+    AGENDADO
+    EM_ANDAMENTO
+    CONCLUIDO
+    CANCELADO
+    + permite(destino : StatusProcedimento) : boolean
+  }
+}
+
+package "internacoes" {
+  class Internacao {
+    - quartoId : Long
+    - dataEntrada : LocalDateTime
+    - dataPrevistaAlta : LocalDate
+    - dataEfetivaAlta : LocalDateTime
+    - motivo : String
+    - status : StatusInternacao
+    + validarCondicoes() : void
+    + getInicio() : LocalDateTime
+    + getFim() : LocalDateTime
+    + ocupaAgenda() : boolean
+    + registrarAlta(dataEfetivaAlta : LocalDateTime) : void
+    + registrarTransferencia(dataTransferencia : LocalDateTime) : void
+    + cancelar(momento : LocalDateTime) : void
+  }
+
+  enum StatusInternacao {
+    ATIVA
+    ALTA_CONCEDIDA
+    TRANSFERIDA
+    CANCELADA
+  }
+}
+
+package "quartos" {
+  class Quarto {
+    - id : Long
+    - numero : String
+    - andar : int
+    - capacidadeMaxima : int
+    - tipo : TipoQuarto
+    - bloqueio : SituacaoQuarto
+    - ativo : boolean
+    - internacoesAtivas : Set<Long>
+    + getOcupacaoAtual() : int
+    + getVagasDisponiveis() : int
+    + getSituacao() : SituacaoQuarto
+    + estaDisponivel() : boolean
+    + ocupar(internacaoId : Long) : void
+    + liberar(internacaoId : Long) : void
+    + definirBloqueio(novoBloqueio : SituacaoQuarto) : void
+    + redefinir(numero : String, andar : int, capacidadeMaxima : int, tipo : TipoQuarto) : void
+    + desativar() : void
+  }
+
+  enum TipoQuarto {
+    ENFERMARIA [2..6 leitos]
+    APARTAMENTO [1..2 leitos]
+    UTI [1 leito]
+    ISOLAMENTO [1 leito]
+    - capacidadeMinima : int
+    - capacidadeMaxima : int
+    + admiteCapacidade(capacidade : int) : boolean
+    + validarCapacidade(capacidade : int) : void
+  }
+
+  enum SituacaoQuarto {
+    DISPONIVEL
+    OCUPADO
+    MANUTENCAO
+    INTERDITADO
+    DESATIVADO
+  }
+}
+
+' ===================== herança =====================
+Pessoa <|-- Paciente
+Pessoa <|-- ProfissionalSaude
+ProfissionalSaude <|-- ClinicoGeral
+ProfissionalSaude <|-- Especialista
+ProfissionalSaude <|-- Cirurgiao
+Atendimento <|-- Consulta : P = Paciente, R = ProfissionalSaude
+Atendimento <|-- ProcedimentoCirurgico : P = Paciente, R = Cirurgiao
+Atendimento <|-- Internacao : P = Paciente, R = ProfissionalSaude
+Consulta <|-- ConsultaAgendada
+ConsultaAgendada <|-- ConsultaRotina
+ConsultaAgendada <|-- ConsultaEspecializada
+Consulta <|-- AtendimentoEmergencia
+
+' ===================== realização de interface =====================
+EstadoTransicionavel <|.. StatusConsulta
+EstadoTransicionavel <|.. StatusProcedimento
+
+' ===================== associações, composição e agregação =====================
+Atendimento "0..*" --> "1" Pessoa : paciente
+Atendimento "0..*" --> "1" Pessoa : profissional
+Paciente "1" *-- "0..1" Endereco : endereco
+ProfissionalSaude "1" *-- "0..*" Disponibilidade : disponibilidades
+ConsultaAgendada "0..*" --> "1" AgendaService : agenda
+AgendaService "1" o-- "0..*" FonteAgenda : fontes
+
+' ===================== referências por identificador =====================
+Encaminhamento "0..*" ..> "1" Paciente : pacienteId
+Internacao "0..*" ..> "1" Quarto : quartoId
+
+' ===================== dependências =====================
+ClinicoGeral ..> Encaminhamento : cria
+FonteAgenda ..> Atendimento : fornece
+Consulta ..> Transicoes : transicionar()
+Transicoes ..> EstadoTransicionavel
+Atendimento ..> Campos : exigir()
+SituacaoConsulta ..> Consulta : de()
+ProfissionalSaude ..> TipoProfissional : getTipo()
+Endereco ..> UF
+Disponibilidade ..> DiaSemana
 Especialista ..> Especialidade
 Encaminhamento ..> Especialidade
-Consulta ..> StatusConsulta
 ConsultaEspecializada ..> Especialidade
+Consulta ..> StatusConsulta
+Consulta ..> ModalidadeConsulta
 AtendimentoEmergencia ..> PrioridadeEmergencia
 ProcedimentoCirurgico ..> StatusProcedimento
 Internacao ..> StatusInternacao
-Quarto ..> SituacaoQuarto
 Quarto ..> TipoQuarto
+Quarto ..> SituacaoQuarto
 
 @enduml

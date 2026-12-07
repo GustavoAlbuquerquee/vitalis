@@ -1,7 +1,10 @@
+%%{init: {"htmlLabels": false}}%%
 classDiagram
-    direction TB
+    direction LR
 
-    note "Implementadas na #5: HospitalException, RegraDeNegocio, RecursoNaoEncontrado, DadosInvalidos, AtendimentoIndisponivel, ProfissionalIncompativel, QuartoIndisponivel, QuartoSemVagas, PacienteJaInternado e TransicaoInvalida. As demais são previstas pelo modelo e nascem com as trilhas B e C."
+    %% Hierarquia de exceções: modulos/comum/service, mais CondicaoAtendimentoException
+    %% (modulos/consultas/service). Código e status HTTP de cada uma na tabela de
+    %% docs/diagrama-de-classes.md. Getters omitidos.
 
     class RuntimeException {
         <<java.lang>>
@@ -9,95 +12,144 @@ classDiagram
 
     class HospitalException {
         <<abstract>>
-        #String codigo
-        #HttpStatus status
+        -String codigo
+        -HttpStatus status
+        -List~String~ detalhes
+        #HospitalException(String codigo, HttpStatus status, String mensagem)
+        #HospitalException(String codigo, HttpStatus status, String mensagem, List~String~ detalhes)
         +getCodigo() String
         +getStatus() HttpStatus
+        +getDetalhes() List~String~
     }
 
     class RecursoNaoEncontradoException {
         +RecursoNaoEncontradoException(String recurso, Object id)
     }
 
-    class RegraDeNegocioException {
-        <<abstract>>
+    class DadosInvalidosException {
+        +DadosInvalidosException(Map~String, String~ erros)
+        +DadosInvalidosException(String mensagem, List~String~ detalhes)
     }
 
-    class DadosInvalidosException {
-        -Map~String, String~ erros
+    class RegraDeNegocioException {
+        <<abstract>>
+        #RegraDeNegocioException(String codigo, String mensagem)
+        #RegraDeNegocioException(String codigo, HttpStatus status, String mensagem)
+        #RegraDeNegocioException(String codigo, HttpStatus status, String mensagem, List~String~ detalhes)
+    }
+
+    class AltaInvalidaException {
+        +AltaInvalidaException(String mensagem)
     }
 
     class AtendimentoIndisponivelException {
-        -Long profissionalId
-        -LocalDateTime horario
+        +AtendimentoIndisponivelException(String mensagem)
     }
 
-    class ProfissionalIndisponivelException {
-        -Long profissionalId
+    class CondicaoAtendimentoException {
+        +CondicaoAtendimentoException(String codigo, String mensagem)
     }
 
-    class EspecialidadeIncompativelException {
-        -Especialidade solicitada
-        -Especialidade doProfissional
+    class ConflitoDisponibilidadeException {
+        +ConflitoDisponibilidadeException()
     }
 
-    class CirurgiaoNaoHabilitadoException {
-        -Long cirurgiaoId
-        -TipoCirurgia tipo
+    class NumeroQuartoDuplicadoException {
+        +NumeroQuartoDuplicadoException(String numero)
     }
 
-    class TransicaoInvalidaException {
-        -String entidade
-        -Enum estadoAtual
-        -Enum estadoDestino
+    class PacienteJaInternadoException {
+        -String cpf
+        +PacienteJaInternadoException(String cpf)
+    }
+
+    class ProfissionalIncompativelException {
+        +ProfissionalIncompativelException(String mensagem)
     }
 
     class QuartoIndisponivelException {
         -String numeroQuarto
+        +QuartoIndisponivelException(String numeroQuarto)
+    }
+
+    class QuartoOcupadoException {
+        -String numeroQuarto
+        +QuartoOcupadoException(String numeroQuarto)
     }
 
     class QuartoSemVagasException {
         -String numeroQuarto
         -int capacidadeMaxima
-    }
-
-    class PacienteJaInternadoException {
-        -String cpf
-    }
-
-    class AltaInvalidaException {
-        -Long internacaoId
+        +QuartoSemVagasException(String numeroQuarto, int capacidadeMaxima)
     }
 
     class RegistroDuplicadoException {
         -String campo
         -String valor
+        +RegistroDuplicadoException(String campo, String valor)
+    }
+
+    class RegistroProfissionalDuplicadoException {
+        +RegistroProfissionalDuplicadoException(String registro)
+    }
+
+    class TipoQuartoIncompativelException {
+        -String tipo
+        -int capacidadeInformada
+        -int capacidadeMinima
+        -int capacidadeMaxima
+        +TipoQuartoIncompativelException(String tipo, int capacidadeInformada, int capacidadeMinima, int capacidadeMaxima)
+    }
+
+    class TransicaoInvalidaException {
+        +TransicaoInvalidaException(String mensagem)
     }
 
     class ErroResponse {
-        <<record>>
-        +LocalDateTime timestamp
-        +int status
-        +String codigo
-        +String mensagem
-        +String caminho
-        +List~String~ detalhes
+        -LocalDateTime timestamp
+        -int status
+        -String codigo
+        -String mensagem
+        -String caminho
+        -List~String~ detalhes
+    }
+
+    class GlobalExceptionHandler {
+        <<RestControllerAdvice>>
+        +tratarHospitalException(HospitalException, HttpServletRequest) ResponseEntity~ErroResponse~
+        +tratarAtendimentoIndisponivel(AtendimentoIndisponivelException, HttpServletRequest) ResponseEntity~ErroResponse~
+        +tratarProfissionalIncompativel(ProfissionalIncompativelException, HttpServletRequest) ResponseEntity~ErroResponse~
+        +tratarQuartoSemVagas(QuartoSemVagasException, HttpServletRequest) ResponseEntity~ErroResponse~
+        +tratarTipoQuartoIncompativel(TipoQuartoIncompativelException, HttpServletRequest) ResponseEntity~ErroResponse~
+        +tratarErrosDeValidacao(BindException, HttpServletRequest) ResponseEntity~ErroResponse~
+        +tratarViolacaoDeRestricao(ConstraintViolationException, HttpServletRequest) ResponseEntity~ErroResponse~
+        +tratarRequisicaoInvalida(Exception, HttpServletRequest) ResponseEntity~ErroResponse~
+        +tratarArgumentoInvalido(IllegalArgumentException, HttpServletRequest) ResponseEntity~ErroResponse~
+        +tratarRotaNaoEncontrada(NoHandlerFoundException, HttpServletRequest) ResponseEntity~ErroResponse~
+        +tratarMetodoNaoSuportado(HttpRequestMethodNotSupportedException, HttpServletRequest) ResponseEntity~ErroResponse~
+        +tratarErroInterno(Exception, HttpServletRequest) ResponseEntity~ErroResponse~
+        -resposta(HttpStatus, String, String, HttpServletRequest, List~String~) ResponseEntity~ErroResponse~
     }
 
     RuntimeException <|-- HospitalException
     HospitalException <|-- RecursoNaoEncontradoException
-    HospitalException <|-- RegraDeNegocioException
     HospitalException <|-- DadosInvalidosException
+    HospitalException <|-- RegraDeNegocioException
 
-    RegraDeNegocioException <|-- AtendimentoIndisponivelException
-    RegraDeNegocioException <|-- ProfissionalIndisponivelException
-    RegraDeNegocioException <|-- EspecialidadeIncompativelException
-    RegraDeNegocioException <|-- CirurgiaoNaoHabilitadoException
-    RegraDeNegocioException <|-- TransicaoInvalidaException
-    RegraDeNegocioException <|-- QuartoIndisponivelException
-    RegraDeNegocioException <|-- QuartoSemVagasException
-    RegraDeNegocioException <|-- PacienteJaInternadoException
     RegraDeNegocioException <|-- AltaInvalidaException
+    RegraDeNegocioException <|-- AtendimentoIndisponivelException
+    RegraDeNegocioException <|-- CondicaoAtendimentoException
+    RegraDeNegocioException <|-- ConflitoDisponibilidadeException
+    RegraDeNegocioException <|-- NumeroQuartoDuplicadoException
+    RegraDeNegocioException <|-- PacienteJaInternadoException
+    RegraDeNegocioException <|-- ProfissionalIncompativelException
+    RegraDeNegocioException <|-- QuartoIndisponivelException
+    RegraDeNegocioException <|-- QuartoOcupadoException
+    RegraDeNegocioException <|-- QuartoSemVagasException
     RegraDeNegocioException <|-- RegistroDuplicadoException
+    RegraDeNegocioException <|-- RegistroProfissionalDuplicadoException
+    RegraDeNegocioException <|-- TipoQuartoIncompativelException
+    RegraDeNegocioException <|-- TransicaoInvalidaException
 
-    HospitalException ..> ErroResponse : convertida em
+    GlobalExceptionHandler ..> HospitalException : trata
+    GlobalExceptionHandler ..> ErroResponse : produz

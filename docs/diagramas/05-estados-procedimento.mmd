@@ -1,25 +1,27 @@
 stateDiagram-v2
     direction LR
 
-    [*] --> AGENDADO : agendar()
+    %% Transições de StatusProcedimento.permite() (EstadoTransicionavel), conferidas
+    %% por ProcedimentoCirurgico.exigirTransicao(). Fora da tabela: TransicaoInvalidaException (409).
 
-    AGENDADO --> EM_ANDAMENTO : iniciar(dataHoraEfetiva)
-    AGENDADO --> CANCELADO : cancelar(motivo)
+    [*] --> AGENDADO : new ProcedimentoCirurgico
 
-    EM_ANDAMENTO --> CONCLUIDO : concluir(obsPosOperatorias)
-    EM_ANDAMENTO --> CANCELADO : cancelar(motivo)
+    AGENDADO --> EM_ANDAMENTO : iniciar(dataHoraInicio)
+    AGENDADO --> CANCELADO : cancelar()
+
+    EM_ANDAMENTO --> CONCLUIDO : concluir(dataHoraConclusao, observacoesPosOperatorias)
+    EM_ANDAMENTO --> CANCELADO : cancelar()
 
     CONCLUIDO --> [*]
     CANCELADO --> [*]
 
     note right of AGENDADO
-        Não existe transição direta para CONCLUIDO.
-        É a regra do enunciado: "não será permitido
-        registrar um procedimento como concluído
-        se ele não tiver sido iniciado."
+        Não existe transição AGENDADO para CONCLUIDO:
+        o procedimento só conclui depois de iniciado (RN9).
     end note
 
     note right of EM_ANDAMENTO
-        iniciar() grava a dataHoraEfetiva.
-        Sem ela, não há como concluir.
+        iniciar() grava dataHoraEfetiva.
+        concluir() exige dataHoraConclusao
+        igual ou posterior ao início efetivo.
     end note

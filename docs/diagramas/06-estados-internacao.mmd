@@ -1,0 +1,26 @@
+stateDiagram-v2
+    direction LR
+
+    %% StatusInternacao não implementa EstadoTransicionavel: cada método de Internacao
+    %% exige status ATIVA e lança TransicaoInvalidaException (409) nos demais casos.
+
+    [*] --> ATIVA : new Internacao
+
+    ATIVA --> ALTA_CONCEDIDA : registrarAlta(dataEfetivaAlta)
+    ATIVA --> TRANSFERIDA : registrarTransferencia(dataTransferencia)
+    ATIVA --> CANCELADA : cancelar(momento)
+
+    ALTA_CONCEDIDA --> [*]
+    TRANSFERIDA --> [*]
+    CANCELADA --> [*]
+
+    note right of ATIVA
+        Ocupa um leito do quarto (Quarto.ocupar).
+        As três saídas liberam o leito (Quarto.liberar)
+        e preservam o registro no histórico.
+    end note
+
+    note right of TRANSFERIDA
+        InternacaoService.transferir() encerra esta internação
+        e cria outra, ATIVA, no quarto de destino.
+    end note

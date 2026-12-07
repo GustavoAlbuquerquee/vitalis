@@ -1,231 +1,421 @@
+%%{init: {"htmlLabels": false}}%%
 classDiagram
-    direction LR
+    direction TB
 
-    %% ===================== CAMADA CONTROLLER =====================
+    %% Arquitetura em camadas: Controller -> Service -> Repository.
+    %% Parâmetros aparecem só com o tipo, para caber. DTOs, getters e construtores omitidos.
+    %% Persistência em H2 detalhada em 08-persistencia.mmd; exceções em 03-excecoes.mmd.
+
+    %% ===================== controllers =====================
     class PacienteController {
         <<RestController>>
         -PacienteService service
-        +criar(PacienteRequest dto) ResponseEntity~PacienteResponse~
-        +buscarPorId(Long id) ResponseEntity~PacienteResponse~
-        +listar(Pageable p) ResponseEntity~Page~
-        +atualizar(Long id, PacienteRequest dto) ResponseEntity~PacienteResponse~
-        +remover(Long id) ResponseEntity~Void~
-        +historico(Long id) ResponseEntity~HistoricoResponse~
+        +criar(PacienteRequest, UriComponentsBuilder) ResponseEntity~PacienteResponse~
+        +buscarPorId(Long) ResponseEntity~PacienteResponse~
+        +buscarPorCpf(String) ResponseEntity~PacienteResponse~
+        +listar(String, String, int, int) ResponseEntity~PaginaResponse~PacienteResponse~~
+        +atualizar(Long, PacienteRequest) ResponseEntity~PacienteResponse~
+        +desativar(Long) ResponseEntity~Void~
+        +reativar(Long) ResponseEntity~PacienteResponse~
     }
 
     class ProfissionalController {
         <<RestController>>
-        -ProfissionalService service
-        +criar(ProfissionalRequest dto) ResponseEntity~ProfissionalResponse~
-        +listarPorEspecialidade(Especialidade e) ResponseEntity~List~
-        +agenda(Long id, LocalDate data) ResponseEntity~List~
-        +definirDisponibilidade(Long id, DisponibilidadeRequest dto) ResponseEntity~Void~
+        -ProfissionalCadastroService service
+        -ProfissionalDisponivelService disponiveis
+        +cadastrar(ProfissionalRequest, UriComponentsBuilder) ResponseEntity~ProfissionalSaude~
+        +listarDisponiveis(Especialidade, LocalDateTime, LocalDateTime) List~ProfissionalSaude~
+        +buscar(Long) ProfissionalSaude
+        +listar(Especialidade, TipoProfissional) List~ProfissionalSaude~
+        +atualizar(Long, ProfissionalRequest) ProfissionalSaude
+        +desativar(Long) ResponseEntity~Void~
+        +adicionarDisponibilidade(Long, DisponibilidadeRequest, UriComponentsBuilder) ResponseEntity~Disponibilidade~
+        +encaminhar(Long, EncaminhamentoRequest, UriComponentsBuilder) ResponseEntity~Encaminhamento~
+        +encaminhamentos(Long) List~Encaminhamento~
+        +agenda(Long, LocalDate) AgendaProfissionalResponse
     }
 
     class ConsultaController {
         <<RestController>>
         -ConsultaService service
-        +agendar(ConsultaRequest dto) ResponseEntity~ConsultaResponse~
-        +reagendar(Long id, ReagendamentoRequest dto) ResponseEntity~ConsultaResponse~
-        +realizar(Long id, ObservacaoRequest dto) ResponseEntity~ConsultaResponse~
-        +cancelar(Long id) ResponseEntity~Void~
+        +criar(CriarConsultaRequest) ResponseEntity~ConsultaResponse~
+        +filaDeEmergencia(SituacaoConsulta) List~ConsultaResponse~
+        +buscar(Long) ConsultaResponse
+        +listar(Long, Long, LocalDate, SituacaoConsulta, ModalidadeConsulta) List~ConsultaResponse~
+        +confirmar(Long) ConsultaResponse
+        +iniciar(Long) ConsultaResponse
+        +concluir(Long, ObservacoesRequest) ConsultaResponse
+        +registrarFalta(Long) ConsultaResponse
+        +registrarObservacoes(Long, ObservacoesRequest) ConsultaResponse
+        +cancelar(Long) ResponseEntity~Void~
     }
 
     class InternacaoController {
         <<RestController>>
         -InternacaoService service
-        +internar(InternacaoRequest dto) ResponseEntity~InternacaoResponse~
-        +darAlta(Long id, AltaRequest dto) ResponseEntity~InternacaoResponse~
-        +transferir(Long id, Long quartoId) ResponseEntity~InternacaoResponse~
-        +listarAtivas() ResponseEntity~List~
+        +internar(InternacaoRequest, UriComponentsBuilder) ResponseEntity~Internacao~
+        +historico(Long) List~HistoricoInternacaoResponse~
+        +buscar(Long) Internacao
+        +listar(StatusInternacao, Long, Long) List~Internacao~
+        +registrarAlta(Long, AltaRequest) Internacao
+        +cancelar(Long) Internacao
+        +transferir(Long, TransferenciaRequest) Internacao
     }
 
     class QuartoController {
         <<RestController>>
         -QuartoService service
-        +criar(QuartoRequest dto) ResponseEntity~QuartoResponse~
-        +listarDisponiveis() ResponseEntity~List~
-        +ocupacao(Long id) ResponseEntity~OcupacaoResponse~
+        +cadastrar(QuartoRequest, UriComponentsBuilder) ResponseEntity~Quarto~
+        +listarDisponiveis(Integer, TipoQuarto) List~Quarto~
+        +buscar(Long) Quarto
+        +listar(SituacaoQuarto, Integer, TipoQuarto) List~Quarto~
+        +ocupacao(Long) Quarto
+        +atualizar(Long, QuartoRequest) Quarto
+        +desativar(Long) ResponseEntity~Void~
+        +atualizarSituacao(Long, BloqueioQuartoRequest) Quarto
+    }
+
+    class ProcedimentoCirurgicoController {
+        <<RestController>>
+        -ProcedimentoCirurgicoService service
+        +cadastrar(ProcedimentoCirurgicoRequest, UriComponentsBuilder) ResponseEntity~ProcedimentoCirurgico~
+        +listar(Long) List~ProcedimentoCirurgico~
+        +buscar(Long) ProcedimentoCirurgico
+        +iniciar(Long, InicioProcedimentoRequest) ProcedimentoCirurgico
+        +concluir(Long, ConclusaoProcedimentoRequest) ProcedimentoCirurgico
+        +cancelar(Long) ProcedimentoCirurgico
+        +listarDoCirurgiao(Long) List~ProcedimentoCirurgico~
+    }
+
+    class AtendimentoController {
+        <<RestController>>
+        -HistoricoService service
+        +listar(Long, Long, String, String, LocalDate, LocalDate) List~AtendimentoResumo~
+        +historico(Long, LocalDate, LocalDate) List~AtendimentoResumo~
+    }
+
+    class IndicadorController {
+        <<RestController>>
+        -IndicadorService service
+        +painel(LocalDate, LocalDate) PainelIndicadoresResponse
+        +consultasRealizadas(LocalDate, LocalDate) ConsultasRealizadasResponse
+        +atendimentosPorModalidade(LocalDate, LocalDate) Map~String, Long~
+        +ocupacaoQuartos() OcupacaoQuartosResponse
+        +atendimentosPorProfissional(LocalDate, LocalDate) List~AtendimentosProfissionalResponse~
     }
 
     class GlobalExceptionHandler {
         <<RestControllerAdvice>>
-        +tratarNaoEncontrado(RecursoNaoEncontradoException e) ResponseEntity~ErroResponse~
-        +tratarRegraNegocio(RegraDeNegocioException e) ResponseEntity~ErroResponse~
-        +tratarValidacao(MethodArgumentNotValidException e) ResponseEntity~ErroResponse~
-        +tratarGenerico(Exception e) ResponseEntity~ErroResponse~
     }
+    note for GlobalExceptionHandler "Converte as exceções em ErroResponse (ver 03-excecoes.mmd)"
 
-    %% ===================== CAMADA SERVICE =====================
-    class CrudService~T, ID, REQ, RES~ {
-        <<interface>>
-        +criar(REQ dto) RES
-        +buscarPorId(ID id) RES
-        +listar(Pageable p) Page
-        +atualizar(ID id, REQ dto) RES
-        +remover(ID id) void
-    }
-
+    %% ===================== serviços =====================
     class PacienteService {
+        <<Service>>
+        -PacienteRepository repository
+        +criar(PacienteRequest) PacienteResponse
+        +buscarPorId(Long) PacienteResponse
+        +buscarEntidadePorId(Long) Paciente
+        +buscarPorCpf(String) PacienteResponse
+        +listar(String, String, int, int) PaginaResponse~PacienteResponse~
+        +atualizar(Long, PacienteRequest) PacienteResponse
+        +desativar(Long) void
+        +reativar(Long) void
+    }
+
+    class PacienteAtendimentoService {
         <<interface>>
-        +buscarPorCpf(String cpf) PacienteResponse
-        +obterHistorico(Long id) HistoricoResponse
+        +buscarPorId(Long) Paciente
+    }
+
+    class ConsultaConfig {
+        <<Configuration>>
+        +clock() Clock
+        +pacientesDisponiveis(PacienteService) PacienteAtendimentoService
+        +profissionaisPendentes() ProfissionalService
+    }
+
+    class ProfissionalService {
+        <<interface>>
+        +buscarPorId(Long) ProfissionalSaude
+        +buscarCirurgiao(Long) Cirurgiao
+    }
+
+    class ProfissionalCadastroService {
+        <<Service>>
+        +Comparator~ProfissionalSaude~ POR_NOME$
+        +Predicate~ProfissionalSaude~ ATIVO$
+        -Map~Long, ProfissionalSaude~ profissionais
+        -Map~Long, List~ encaminhamentos
+        -Armazem~ProfissionalRegistro~ armazem
+        -PacienteAtendimentoService pacientes
+        +cadastrar(ProfissionalRequest) ProfissionalSaude
+        +todos() List~ProfissionalSaude~
+        +atualizar(Long, ProfissionalRequest) ProfissionalSaude
+        +buscar(Long) ProfissionalSaude
+        +buscarPorId(Long) ProfissionalSaude
+        +naArea(Especialidade)$ Predicate~ProfissionalSaude~
+        +consultar(Predicate, Comparator, Function) List~R~
+        +listar(Especialidade, TipoProfissional) List~ProfissionalSaude~
+        +desativar(Long) void
+        +adicionarDisponibilidade(Long, DisponibilidadeRequest) Disponibilidade
+        +encaminhar(Long, EncaminhamentoRequest) Encaminhamento
+        +listarEncaminhamentos(Long) List~Encaminhamento~
+        +agenda(Long, LocalDate) AgendaProfissionalResponse
+    }
+
+    class ProfissionalDisponivelService {
+        <<Service>>
+        -ProfissionalCadastroService cadastro
+        -AgendaService agenda
+        +atendeEm(LocalDateTime, LocalDateTime)$ Predicate~ProfissionalSaude~
+        +livreNaAgenda(LocalDateTime, LocalDateTime) Predicate~ProfissionalSaude~
+        +listar(Especialidade, LocalDateTime, LocalDateTime) List~ProfissionalSaude~
     }
 
     class ConsultaService {
-        <<interface>>
-        +agendar(ConsultaRequest dto) ConsultaResponse
-        +reagendar(Long id, LocalDateTime novo) ConsultaResponse
-        +realizar(Long id, String obs) ConsultaResponse
-        +cancelar(Long id) void
+        <<Service>>
+        +Comparator~Consulta~ POR_HORARIO$
+        +Comparator~Consulta~ POR_PRIORIDADE$
+        +Predicate~Consulta~ EMERGENCIA_EM_ABERTO$
+        -ConsultaRepository repository
+        -PacienteAtendimentoService pacientes
+        -ProfissionalService profissionais
+        -AgendaService agenda
+        -Clock clock
+        -Armazem~ConsultaRegistro~ armazem
+        +criar(CriarConsultaRequest) ConsultaResponse
+        +buscar(Long) ConsultaResponse
+        +consultar(Predicate, Comparator, Function) List~R~
+        +listar(Long, Long, LocalDate, SituacaoConsulta, ModalidadeConsulta) List~ConsultaResponse~
+        +filaDeEmergencia(SituacaoConsulta) List~ConsultaResponse~
+        +confirmar(Long) ConsultaResponse
+        +iniciar(Long) ConsultaResponse
+        +concluir(Long, String) ConsultaResponse
+        +registrarFalta(Long) ConsultaResponse
+        +registrarObservacoes(Long, String) ConsultaResponse
+        +cancelar(Long) void
     }
 
     class InternacaoService {
+        <<Service>>
+        +Comparator~Internacao~ MAIS_RECENTES_PRIMEIRO$
+        +Comparator~Internacao~ ORDEM_CRONOLOGICA$
+        -Map~Long, Internacao~ internacoes
+        -QuartoService quartoService
+        -PacienteAtendimentoService pacientes
+        -ProfissionalService profissionais
+        -Armazem~InternacaoRegistro~ armazem
+        +internar(InternacaoRequest) Internacao
+        +buscar(Long) Internacao
+        +consultar(Predicate, Comparator, Function) List~R~
+        +listar(StatusInternacao, Long, Long) List~Internacao~
+        +historico(Long) List~HistoricoInternacaoResponse~
+        +listarAtendimentos() List~Atendimento~
+        +registrarAlta(Long, LocalDateTime) Internacao
+        +cancelar(Long) Internacao
+        +transferir(Long, Long) Internacao
+    }
+
+    class QuartoService {
+        <<Service>>
+        +Comparator~Quarto~ POR_NUMERO$
+        +Comparator~Quarto~ POR_MAIS_VAGAS$
+        +Predicate~Quarto~ ATIVO$
+        -Map~Long, Quarto~ quartos
+        -Armazem~QuartoRegistro~ armazem
+        +cadastrar(QuartoRequest) Quarto
+        +buscar(Long) Quarto
+        +buscarEntidade(Long) Quarto
+        +todos() List~Quarto~
+        +consultar(Predicate, Comparator, Function) List~R~
+        +listar(SituacaoQuarto, Integer, TipoQuarto) List~Quarto~
+        +listarDisponiveis(Integer, TipoQuarto) List~Quarto~
+        +atualizarBloqueio(Long, SituacaoQuarto) Quarto
+        +atualizar(Long, QuartoRequest) Quarto
+        +desativar(Long) void
+    }
+
+    class ProcedimentoCirurgicoService {
+        <<Service>>
+        +Comparator~ProcedimentoCirurgico~ POR_DATA_PREVISTA$
+        -ProcedimentoRepositoryMemoria repository
+        -ProfissionalService profissionalService
+        -PacienteAtendimentoService pacienteService
+        -AgendaService agenda
+        -Armazem~ProcedimentoRegistro~ armazem
+        +cadastrar(ProcedimentoCirurgicoRequest) ProcedimentoCirurgico
+        +buscar(Long) ProcedimentoCirurgico
+        +consultar(Predicate, Comparator, Function) List~R~
+        +listar(Long) List~ProcedimentoCirurgico~
+        +iniciar(Long, LocalDateTime) ProcedimentoCirurgico
+        +concluir(Long, LocalDateTime, String) ProcedimentoCirurgico
+        +cancelar(Long) ProcedimentoCirurgico
+    }
+
+    class HistoricoService {
+        <<Service>>
+        +Comparator~Atendimento~ MAIS_RECENTES_PRIMEIRO$
+        -AgendaService agenda
+        -PacienteAtendimentoService pacientes
+        +todos() List~Atendimento~
+        +consultar(Predicate, Comparator, Function) List~R~
+        +listar(Long, Long, String, String, LocalDate, LocalDate) List~AtendimentoResumo~
+        +historicoDoPaciente(Long, LocalDate, LocalDate) List~AtendimentoResumo~
+        +periodo(LocalDate, LocalDate)$ Predicate~Atendimento~
+    }
+
+    class IndicadorService {
+        <<Service>>
+        +Predicate~Atendimento~ CONSULTA$
+        +Predicate~Atendimento~ REALIZADA$
+        +Predicate~Quarto~ BLOQUEADO$
+        -HistoricoService historico
+        -QuartoService quartos
+        +contarAtendimentos(Predicate) long
+        +agruparAtendimentos(Predicate, Function) Map~K, Long~
+        +agruparQuartos(Predicate, Function) Map~K, Long~
+        +consultasRealizadas(LocalDate, LocalDate) ConsultasRealizadasResponse
+        +atendimentosPorModalidade(LocalDate, LocalDate) Map~String, Long~
+        +ocupacaoQuartos() OcupacaoQuartosResponse
+        +atendimentosPorProfissional(LocalDate, LocalDate) List~AtendimentosProfissionalResponse~
+        +painel(LocalDate, LocalDate) PainelIndicadoresResponse
+    }
+
+    class AgendaService {
+        <<Service>>
+        -List~FonteAgenda~ fontes
+        +listarAtendimentos() List~Atendimento~
+        +validarAusenciaDeConflito(Atendimento) void
+        +validarAusenciaDeConflito(Atendimento, Atendimento) void
+        +estaLivre(Function, Object, LocalDateTime, LocalDateTime) boolean
+        +profissionalLivre(Long, LocalDateTime, LocalDateTime) boolean
+    }
+
+    class FonteAgenda {
         <<interface>>
-        +internar(InternacaoRequest dto) InternacaoResponse
-        +darAlta(Long id, AltaRequest dto) InternacaoResponse
-        +transferir(Long id, Long quartoId) InternacaoResponse
+        +listarAtendimentos() List~Atendimento~
     }
 
-    class PacienteServiceImpl {
-        <<Service>>
-        -PacienteRepository repository
-        -PacienteMapper mapper
-        -validarCpfUnico(String cpf) void
+    class Filtros {
+        <<utility>>
+        +todos()$ Predicate~T~
+        +igual(Function, V)$ Predicate~T~
+        +entre(Function, LocalDate, LocalDate)$ Predicate~T~
+        +aplicar(Collection, Predicate, Comparator, Function)$ List~R~
+        +contar(Collection, Predicate)$ long
+        +contarPor(Collection, Predicate, Function)$ Map~K, Long~
     }
 
-    class ConsultaServiceImpl {
-        <<Service>>
-        -ConsultaRepository repository
-        -PacienteRepository pacienteRepository
-        -ProfissionalRepository profissionalRepository
-        -AgendaValidator agendaValidator
-        -ConsultaMapper mapper
-    }
-
-    class InternacaoServiceImpl {
-        <<Service>>
-        -InternacaoRepository repository
-        -QuartoRepository quartoRepository
-        -PacienteRepository pacienteRepository
-        -OcupacaoValidator ocupacaoValidator
-        -InternacaoMapper mapper
-    }
-
-    class AgendaValidator {
-        <<Component>>
-        -ConsultaRepository consultaRepository
-        -InternacaoRepository internacaoRepository
-        +validarConflitoDeHorario(Long profId, LocalDateTime ini, LocalDateTime fim) void
-        +validarDentroDaDisponibilidade(ProfissionalSaude p, LocalDateTime ini) void
-    }
-
-    class OcupacaoValidator {
-        <<Component>>
-        +validarCapacidade(Quarto q) void
-        +validarSituacao(Quarto q) void
-        +validarPacienteSemInternacaoAtiva(Paciente p) void
-    }
-
-    %% ===================== CAMADA REPOSITORY =====================
-    class JpaRepository~T, ID~ {
-        <<interface>>
-        +save(T entidade) T
-        +findById(ID id) Optional
-        +findAll(Pageable p) Page
-        +deleteById(ID id) void
-    }
-
+    %% ===================== repositórios =====================
     class PacienteRepository {
         <<interface>>
-        +findByCpf(String cpf) Optional
-        +existsByCpf(String cpf) boolean
-        +findByNomeContainingIgnoreCase(String nome) List
+        +salvar(Paciente) Paciente
+        +buscarPorId(Long) Optional~Paciente~
+        +buscarPorCpf(String) Optional~Paciente~
+        +existePorCpf(String) boolean
+        +listar(String, String) List~Paciente~
+        +remover(Long) void
     }
 
-    class ProfissionalRepository {
-        <<interface>>
-        +findByRegistroProfissional(String reg) Optional
-        +findByEspecialidade(Especialidade e) List
+    class PacienteRepositoryEmMemoria {
+        -Map~Long, Paciente~ porId
+    }
+
+    class PacienteRepositoryPersistente {
+        <<Repository>>
+        -PacienteRepositoryEmMemoria memoria
+        -PacienteRegistroRepository banco
     }
 
     class ConsultaRepository {
         <<interface>>
-        +findByProfissionalIdAndData(Long id, LocalDate data) List
-        +existsConflitoHorario(Long profId, LocalDateTime ini, LocalDateTime fim) boolean
-        +findByPacienteIdOrderByDataDesc(Long id) List
+        +proximoId() Long
+        +reservarIdentificador(Long) void
+        +adicionar(Consulta) void
+        +buscarPorId(Long) Optional~Consulta~
+        +listar() List~Consulta~
     }
 
-    class InternacaoRepository {
+    class ConsultaRepositoryMemoria {
+        <<Repository>>
+        -Map~Long, Consulta~ consultas
+        +listarAtendimentos() List~Atendimento~
+    }
+
+    class ProcedimentoRepositoryMemoria {
+        <<Repository>>
+        -ConcurrentHashMap~Long, ProcedimentoCirurgico~ procedimentos
+        +proximoId() Long
+        +reservarIdentificador(Long) void
+        +adicionar(ProcedimentoCirurgico) void
+        +buscarPorId(Long) Optional~ProcedimentoCirurgico~
+        +listar() List~ProcedimentoCirurgico~
+        +listarAtendimentos() List~Atendimento~
+    }
+
+    class Armazem~R~ {
         <<interface>>
-        +findByStatus(StatusInternacao s) List
-        +countByQuartoIdAndStatus(Long quartoId, StatusInternacao s) int
-        +findByPacienteId(Long id) List
+        +salvar(R) R
+        +todos() List~R~
+        +volatil()$ Armazem~R~
     }
 
-    class QuartoRepository {
-        <<interface>>
-        +findBySituacao(SituacaoQuarto s) List
-        +findByNumero(String numero) Optional
-    }
+    %% ===================== controller -> service =====================
+    PacienteController --> PacienteService
+    ProfissionalController --> ProfissionalCadastroService
+    ProfissionalController --> ProfissionalDisponivelService
+    ConsultaController --> ConsultaService
+    InternacaoController --> InternacaoService
+    QuartoController --> QuartoService
+    ProcedimentoCirurgicoController --> ProcedimentoCirurgicoService
+    AtendimentoController --> HistoricoService
+    IndicadorController --> IndicadorService
 
-    %% ===================== DTO / MAPPER =====================
-    class PacienteRequest {
-        <<record>>
-        +String nome
-        +String cpf
-        +LocalDate dataNascimento
-        +String telefone
-        +String email
-        +EnderecoDTO endereco
-    }
+    %% ===================== service -> service e fronteiras =====================
+    ProfissionalService <|.. ProfissionalCadastroService
+    FonteAgenda <|.. InternacaoService
+    ConsultaConfig ..> PacienteService : buscarEntidadePorId()
+    ConsultaConfig ..> PacienteAtendimentoService : cria
+    ProfissionalCadastroService --> PacienteAtendimentoService
+    ProfissionalDisponivelService --> ProfissionalCadastroService
+    ProfissionalDisponivelService --> AgendaService
+    ConsultaService --> PacienteAtendimentoService
+    ConsultaService --> ProfissionalService
+    ConsultaService --> AgendaService
+    InternacaoService --> QuartoService
+    InternacaoService --> PacienteAtendimentoService
+    InternacaoService --> ProfissionalService
+    ProcedimentoCirurgicoService --> ProfissionalService
+    ProcedimentoCirurgicoService --> PacienteAtendimentoService
+    ProcedimentoCirurgicoService --> AgendaService
+    HistoricoService --> AgendaService
+    HistoricoService --> PacienteAtendimentoService
+    IndicadorService --> HistoricoService
+    IndicadorService --> QuartoService
+    AgendaService "1" o-- "0..*" FonteAgenda : fontes
 
-    class PacienteResponse {
-        <<record>>
-        +Long id
-        +String nome
-        +String cpf
-        +int idade
-        +boolean internado
-    }
+    %% ===================== uso de Filtros =====================
+    ProfissionalCadastroService ..> Filtros
+    ConsultaService ..> Filtros
+    InternacaoService ..> Filtros
+    QuartoService ..> Filtros
+    ProcedimentoCirurgicoService ..> Filtros
+    HistoricoService ..> Filtros
+    IndicadorService ..> Filtros
 
-    class PacienteMapper {
-        <<interface>>
-        +toEntity(PacienteRequest dto) Paciente
-        +toResponse(Paciente e) PacienteResponse
-        +atualizar(Paciente e, PacienteRequest dto) void
-    }
-
-    %% ===================== RELACOES =====================
-    PacienteController --> PacienteService : usa
-    ProfissionalController --> CrudService : usa
-    ConsultaController --> ConsultaService : usa
-    InternacaoController --> InternacaoService : usa
-    QuartoController --> CrudService : usa
-
-    CrudService <|-- PacienteService
-    CrudService <|-- ConsultaService
-    CrudService <|-- InternacaoService
-
-    PacienteService <|.. PacienteServiceImpl
-    ConsultaService <|.. ConsultaServiceImpl
-    InternacaoService <|.. InternacaoServiceImpl
-
-    PacienteServiceImpl --> PacienteRepository
-    PacienteServiceImpl --> PacienteMapper
-    ConsultaServiceImpl --> ConsultaRepository
-    ConsultaServiceImpl --> AgendaValidator
-    InternacaoServiceImpl --> InternacaoRepository
-    InternacaoServiceImpl --> QuartoRepository
-    InternacaoServiceImpl --> OcupacaoValidator
-
-    JpaRepository <|-- PacienteRepository
-    JpaRepository <|-- ProfissionalRepository
-    JpaRepository <|-- ConsultaRepository
-    JpaRepository <|-- InternacaoRepository
-    JpaRepository <|-- QuartoRepository
-
-    PacienteController ..> PacienteRequest
-    PacienteController ..> PacienteResponse
-    PacienteMapper ..> PacienteRequest
-    PacienteMapper ..> PacienteResponse
+    %% ===================== service -> repository =====================
+    PacienteService --> PacienteRepository
+    ConsultaService --> ConsultaRepository
+    ProcedimentoCirurgicoService --> ProcedimentoRepositoryMemoria
+    PacienteRepository <|.. PacienteRepositoryEmMemoria
+    PacienteRepository <|.. PacienteRepositoryPersistente
+    PacienteRepositoryPersistente *-- PacienteRepositoryEmMemoria : memoria
+    ConsultaRepository <|.. ConsultaRepositoryMemoria
+    FonteAgenda <|.. ConsultaRepositoryMemoria
+    FonteAgenda <|.. ProcedimentoRepositoryMemoria
+    ProfissionalCadastroService --> Armazem
+    ConsultaService --> Armazem
+    InternacaoService --> Armazem
+    QuartoService --> Armazem
+    ProcedimentoCirurgicoService --> Armazem

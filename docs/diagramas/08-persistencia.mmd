@@ -1,0 +1,187 @@
+%%{init: {"htmlLabels": false}}%%
+classDiagram
+    direction TB
+
+    %% Persistência em H2 (ADR 0009). Cada serviço guarda um Armazem<XRegistro>:
+    %% recebe o XRegistroRepository pelo construtor e, sem banco, usa Armazem.volatil().
+    %% Os registros são entidades JPA que guardam ids, nunca objetos de outro módulo.
+
+    class Armazem~R~ {
+        <<interface>>
+        +salvar(R registro) R
+        +todos() List~R~
+        +volatil()$ Armazem~R~
+    }
+
+    class JpaRepository~T, ID~ {
+        <<interface>>
+        +save(S entity) S
+        +findAll() List~T~
+        +deleteById(ID id) void
+    }
+
+    class PacienteRegistroRepository {
+        <<interface>>
+    }
+    class ProfissionalRegistroRepository {
+        <<interface>>
+    }
+    class ConsultaRegistroRepository {
+        <<interface>>
+    }
+    class InternacaoRegistroRepository {
+        <<interface>>
+    }
+    class ProcedimentoRegistroRepository {
+        <<interface>>
+    }
+    class QuartoRegistroRepository {
+        <<interface>>
+    }
+
+    class PacienteRepositoryPersistente {
+        <<Repository>>
+        -PacienteRepositoryEmMemoria memoria
+        -PacienteRegistroRepository banco
+    }
+
+    class PacienteRegistro {
+        <<Entity>>
+        -Long id
+        -String nome
+        -String cpf
+        -LocalDate dataNascimento
+        -String telefone
+        -String email
+        -boolean ativo
+        -String logradouro
+        -String numero
+        -String complemento
+        -String bairro
+        -String cidade
+        -UF uf
+        -String cep
+        +de(Paciente paciente)$ PacienteRegistro
+        +paraModelo() Paciente
+    }
+
+    class ProfissionalRegistro {
+        <<Entity>>
+        -Long id
+        -TipoProfissional tipo
+        -String nome
+        -String registroProfissional
+        -String telefone
+        -String email
+        -boolean ativo
+        -Especialidade especialidade
+        -String areaCirurgica
+        -List~DisponibilidadeRegistro~ disponibilidades
+        -List~EncaminhamentoRegistro~ encaminhamentos
+        +de(ProfissionalSaude profissional, List~Encaminhamento~ encaminhamentos)$ ProfissionalRegistro
+        +paraModelo() ProfissionalSaude
+        +encaminhamentosDoModelo() List~Encaminhamento~
+    }
+
+    class DisponibilidadeRegistro {
+        <<Embeddable>>
+        -Long id
+        -DiaSemana diaSemana
+        -LocalTime horaInicio
+        -LocalTime horaFim
+    }
+
+    class EncaminhamentoRegistro {
+        <<Embeddable>>
+        -Long pacienteId
+        -Especialidade especialidade
+        -String motivo
+    }
+
+    class ConsultaRegistro {
+        <<Entity>>
+        -Long id
+        -ModalidadeConsulta modalidade
+        -Long pacienteId
+        -Long profissionalId
+        -String motivo
+        -LocalDateTime criadoEm
+        -LocalDateTime inicio
+        -Integer duracaoMinutos
+        -Especialidade especialidade
+        -PrioridadeEmergencia prioridade
+        -StatusConsulta status
+        -String observacoes
+        -LocalDateTime iniciadoEm
+        -LocalDateTime concluidoEm
+        +de(Consulta consulta)$ ConsultaRegistro
+    }
+
+    class InternacaoRegistro {
+        <<Entity>>
+        -Long id
+        -Long pacienteId
+        -Long profissionalId
+        -Long quartoId
+        -LocalDateTime dataEntrada
+        -LocalDate dataPrevistaAlta
+        -LocalDateTime dataEfetivaAlta
+        -String motivo
+        -String observacoes
+        -StatusInternacao status
+        +de(Internacao internacao)$ InternacaoRegistro
+    }
+
+    class ProcedimentoRegistro {
+        <<Entity>>
+        -Long id
+        -Long pacienteId
+        -Long cirurgiaoId
+        -String descricao
+        -String tipoCirurgia
+        -String salaCirurgica
+        -int duracaoMinutos
+        -String observacoesPreOperatorias
+        -String observacoesPosOperatorias
+        -LocalDateTime dataHoraPrevista
+        -LocalDateTime dataHoraEfetiva
+        -LocalDateTime dataHoraConclusao
+        -StatusProcedimento status
+        +de(ProcedimentoCirurgico procedimento)$ ProcedimentoRegistro
+    }
+
+    class QuartoRegistro {
+        <<Entity>>
+        -Long id
+        -String numero
+        -int andar
+        -int capacidadeMaxima
+        -TipoQuarto tipo
+        -SituacaoQuarto bloqueio
+        -Boolean ativo
+        +de(Quarto quarto)$ QuartoRegistro
+        +paraModelo() Quarto
+    }
+
+    JpaRepository <|-- PacienteRegistroRepository
+    JpaRepository <|-- ProfissionalRegistroRepository
+    JpaRepository <|-- ConsultaRegistroRepository
+    JpaRepository <|-- InternacaoRegistroRepository
+    JpaRepository <|-- ProcedimentoRegistroRepository
+    JpaRepository <|-- QuartoRegistroRepository
+    Armazem <|-- PacienteRegistroRepository
+    Armazem <|-- ProfissionalRegistroRepository
+    Armazem <|-- ConsultaRegistroRepository
+    Armazem <|-- InternacaoRegistroRepository
+    Armazem <|-- ProcedimentoRegistroRepository
+    Armazem <|-- QuartoRegistroRepository
+
+    PacienteRepositoryPersistente --> PacienteRegistroRepository : banco
+    PacienteRegistroRepository ..> PacienteRegistro
+    ProfissionalRegistroRepository ..> ProfissionalRegistro
+    ConsultaRegistroRepository ..> ConsultaRegistro
+    InternacaoRegistroRepository ..> InternacaoRegistro
+    ProcedimentoRegistroRepository ..> ProcedimentoRegistro
+    QuartoRegistroRepository ..> QuartoRegistro
+    ProfissionalRegistro "1" *-- "0..*" DisponibilidadeRegistro : disponibilidades
+    ProfissionalRegistro "1" *-- "0..*" EncaminhamentoRegistro : encaminhamentos
